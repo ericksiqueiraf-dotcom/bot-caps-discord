@@ -5,7 +5,7 @@ require('dotenv').config();
 
 const path = require('path');
 const express = require('express');
-const { getSiteViewModel } = require('./admin/siteService');
+const { getSiteViewModel, searchProfile } = require('./admin/siteService');
 
 const app = express();
 const PORT = Number(process.env.PORT || process.env.SITE_PORT || 3040);
@@ -46,6 +46,18 @@ app.get('/', async (req, res, next) => {
 
 // Atalho amigavel caso alguem abra /site no dominio publico.
 app.get('/site', (req, res) => res.redirect('/'));
+
+// Busca de perfil (somente leitura) usada pela barrinha de pesquisa.
+app.get('/perfil', async (req, res) => {
+  try {
+    const result = await searchProfile(String(req.query.q || ''));
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    console.error('[SITE] erro ao buscar perfil:', error);
+    res.status(500).json({ ok: false, error: 'erro_ao_buscar' });
+  }
+});
 
 app.use((req, res) => {
   res.status(404).type('text/plain').send('Pagina nao encontrada.');

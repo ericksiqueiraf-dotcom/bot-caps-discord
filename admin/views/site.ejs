@@ -41,6 +41,7 @@
           <a href="#partidas">Partidas</a>
           <a href="#como-funciona">Como funciona</a>
           <a href="#apoie">Apoie</a>
+          <a href="#buscar">Buscar</a>
         </div>
         <% if (site.panelUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.panelUrl %>">Painel</a>
@@ -204,6 +205,33 @@
               <span class="counter-sub"><%= counter.sub %></span>
             </div>
           <% }) %>
+        </div>
+      </section>
+
+      <section id="buscar" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-eyebrow"><span>🔎</span> Buscar jogador</div>
+            <h2 class="section-title">Encontre seu perfil</h2>
+            <p class="section-copy">
+              Pesquise pelo nick da Riot (<code>Nick#TAG</code> — funciona só com o nick também)
+              e veja o perfil vinculado ao Discord, igual ao <code>!perfil</code>.
+            </p>
+          </div>
+
+          <form id="perfil-form" class="perfil-form" autocomplete="off">
+            <input
+              id="perfil-q"
+              class="perfil-input"
+              type="text"
+              name="q"
+              placeholder="Ex.: Faker#BR1 ou só Faker"
+              maxlength="40"
+              spellcheck="false"
+            />
+            <button class="btn btn-primary" type="submit">Buscar perfil</button>
+          </form>
+          <div id="perfil-resultado" class="perfil-resultado" aria-live="polite"></div>
         </div>
       </section>
 
@@ -488,6 +516,89 @@
             location.reload();
           }
         }, INTERVALO_MS);
+      })();
+    </script>
+    <script>
+      // Barrinha de perfil: consulta /perfil e renderiza o cartão (sem frameworks).
+      (function () {
+        var form = document.getElementById('perfil-form');
+        var input = document.getElementById('perfil-q');
+        var alvo = document.getElementById('perfil-resultado');
+        if (!form || !input || !alvo) return;
+
+        function esc(valor) {
+          var div = document.createElement('div');
+          div.textContent = valor == null ? '' : String(valor);
+          return div.innerHTML;
+        }
+
+        function avatarHtml(p, cls) {
+          if (p.avatarUrl) {
+            return '<img class="avatar avatar-img ' + cls + '" src="' + esc(p.avatarUrl) + '" alt="" referrerpolicy="no-referrer" style="--hue: ' + p.hue + '" />';
+          }
+          return '<span class="avatar ' + cls + '" style="--hue: ' + p.hue + '">' + esc(p.initials) + '</span>';
+        }
+
+        function cardPerfil(p) {
+          var discordLinha = p.linked
+            ? '<span class="perfil-vinculado">✔ Vinculado ao Discord' + (p.discordUsername ? ' — <b>@' + esc(p.discordUsername) + '</b>' : '') + '</span>'
+            : '<span class="perfil-vinculado perfil-sem-vinculo">Sem Discord vinculado</span>';
+          var eloLinha = p.hasElo
+            ? esc(p.tier) + ' ' + esc(p.rank) + ' · ' + p.leaguePoints + ' LP'
+            : 'Sem elo registrado';
+          return (
+            '<article class="perfil-card">' +
+              '<div class="perfil-topo">' +
+                avatarHtml(p, 'avatar-lg') +
+                '<div class="perfil-id">' +
+                  '<h3 class="perfil-nome">' + esc(p.nickname) + '</h3>' +
+                  '<p class="perfil-tag">🎮 ' + esc(p.riotTag) + '</p>' +
+                  discordLinha +
+                  '<span class="elo-badge elo-badge-sm" style="--elo: ' + esc(p.eloColor) + '">' + esc(p.eloLabel) + '</span>' +
+                '</div>' +
+                '<div class="perfil-elo"><span>Elo LoL</span><b>' + esc(eloLinha) + '</b></div>' +
+              '</div>' +
+              '<div class="perfil-stats">' +
+                '<span><b>' + p.points + '</b><small>Pontos</small></span>' +
+                '<span><b>' + p.winRate + '%</b><small>Winrate</small></span>' +
+                '<span><b>' + p.wins + '-' + p.losses + '</b><small>V-D</small></span>' +
+                '<span><b>' + p.totalGames + '</b><small>Jogos</small></span>' +
+                '<span><b>' + p.mvpCount + '</b><small>MVPs</small></span>' +
+                '<span><b>' + p.infernalCount + 'x</b><small>INFERNAL</small></span>' +
+                '<span><b>' + p.winStreak + 'V</b><small>Sequência</small></span>' +
+                '<span><b>' + esc(p.registeredLabel || '—') + '</b><small>Cadastrado</small></span>' +
+              '</div>' +
+            '</article>'
+          );
+        }
+
+        function renderizar(data) {
+          if (!data || !data.ok || !data.results || data.results.length === 0) {
+            alvo.innerHTML =
+              '<p class="perfil-vazio">Nenhum jogador encontrado para <b>' + esc(data && data.query) + '</b>. ' +
+              'Confira a grafia — o cadastro usa o nick da Riot (<code>Nick#TAG</code>).</p>';
+            return;
+          }
+          var html = '';
+          if (data.results.length > 1) {
+            html += '<p class="perfil-dica">Encontrei ' + data.results.length + ' jogadores — o mais próximo vem primeiro:</p>';
+          }
+          html += data.results.map(cardPerfil).join('');
+          alvo.innerHTML = html;
+        }
+
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+          var consulta = input.value.trim();
+          if (!consulta) return;
+          alvo.innerHTML = '<p class="perfil-vazio">Buscando <b>' + esc(consulta) + '</b>…</p>';
+          fetch('/perfil?q=' + encodeURIComponent(consulta))
+            .then(function (res) { return res.json(); })
+            .then(renderizar)
+            .catch(function () {
+              alvo.innerHTML = '<p class="perfil-vazio">Não consegui buscar agora. Tente de novo em instantes.</p>';
+            });
+        });
       })();
     </script>
   </body>

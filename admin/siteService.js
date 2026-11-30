@@ -9,7 +9,7 @@ const {
   loadSystemMeta,
   QUEUE_MODES
 } = require('../services/dataService');
-const { getRankedPlayersByMode } = require('../domain/ranking/playerStats');
+const { getRankedPlayersByMode, getPureCustomScore } = require('../domain/ranking/playerStats');
 
 const SITE_DEFAULTS = {
   name: 'CAPS ARENA',
@@ -406,12 +406,14 @@ function discordAvatarFromUser(user) {
   return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`;
 }
 
-async function fetchDiscordAvatar(discordId, token) {
+async function fetchDiscordUser(discordId, token) {
   const res = await fetch(`https://discord.com/api/v10/users/${discordId}`, {
     headers: { Authorization: `Bot ${token}` }
   });
   if (!res.ok) return null;
-  return discordAvatarFromUser(await res.json().catch(() => null));
+  const user = await res.json().catch(() => null);
+  if (!user?.id) return null;
+  return { url: discordAvatarFromUser(user), username: user.username || user.global_name || '' };
 }
 
 async function getAvatarMap(ids) {
@@ -426,12 +428,12 @@ async function getAvatarMap(ids) {
       return !cached || now - cached.at > AVATAR_CACHE_TTL_MS;
     });
   await Promise.all(missing.map(async (id) => {
-    const url = await fetchDiscordAvatar(id, token).catch(() => null);
-    avatarCache.set(id, { url, at: Date.now() });
+    const user = await fetchDiscordUser(id, token).catch(() => null);
+    avatarCache.set(id, { url: user?.url || null, username: user?.username || '', at: Date.now() });
   }));
   for (const id of new Set(ids.map(String))) {
     const cached = avatarCache.get(String(id));
-    if (cached?.url) map.set(String(id), cached.url);
+    if (cached) map.set(String(id), { url: cached.url, username: cached.username });
   }
   return map;
 }
@@ -439,8 +441,8 @@ async function getAvatarMap(ids) {
 function attachAvatars(entries, avatarMap) {
   for (const entry of entries || []) {
     if (!entry?.discordId) continue;
-    const url = avatarMap.get(String(entry.discordId));
-    if (url) entry.avatarUrl = url;
+    const info = avatarMap.get(String(entry.discordId));
+    if (info?.url) entry.avatarUrl = info.url;
   }
 }
 
@@ -513,9 +515,91 @@ async function buildSupporters() {
   }
 }
 
+// ─── Busca de perfil (barrinha do site) ───
+// Pontua cada jogador contra a consulta: 4 = Nick#TAG exato, 3 = nick (antes do #)
+// exato, 2 = prefixo, 1 = contém. Desempate pelos pontos do Classic.
+function scorePlayerAgainstQuery(player, query) {
+  const full = String(player.registeredNickname || player.nickname || '').toLowerCase();
+  if (!full) return 0;
+  const namePart = full.split('#')[0];
+  if (full === query) return 4;
+  if (namePart === query) return 3;
+  if (namePart.startsWith(query) || full.startsWith(query)) return 2;
+  if (namePart.includes(query) || full.includes(query)) return 1;
+  return 0;
+}
+
+function buildProfileEntry(player, info = null) {
+  const name = getDisplayName(player);
+  const elo = getElo(player.baseMmr);
+  const classic = player.modes?.classic || {};
+  const wins = safeNumber(classic.customWins);
+  const losses = safeNumber(classic.customLosses);
+  const total = wins + losses;
+  return {
+    nickname: name,
+    riotTag: String(player.registeredNickname || player.nickname || name),
+    discordId: String(player.discordId || ''),
+    linked: Boolean(player.discordId),
+    discordUsername: info?.username || player.discordUsername || '',
+    avatarUrl: info?.url || null,
+    initials: getInitials(name),
+    hue: getAvatarHue(player.discordId),
+    tier: String(player.tier || ''),
+    rank: String(player.rank || ''),
+    leaguePoints: safeNumber(player.leaguePoints),
+    eloLabel: elo.label,
+    eloColor: elo.color,
+    hasElo: safeNumber(player.baseMmr) > 0,
+    points: getPureCustomScore(classic),
+    wins,
+    losses,
+    totalGames: total,
+    winRate: total > 0 ? Math.round((wins / total) * 1000) / 10 : 0,
+    mvpCount: safeNumber(player.mvpCount),
+    infernalCount: safeNumber(player.infernalCount),
+    winStreak: safeNumber(player.winStreak),
+    registeredLabel: formatDate(player.registeredAt)
+  };
+}
+
+// Puro e testável: devolve os perfis que casam com a consulta (melhor primeiro).
+function searchPlayerProfiles(statsData, query, avatarMap = new Map()) {
+  const q = String(query || '').trim().toLowerCase().replace(/^@/, '');
+  if (!q) return { query: '', results: [], count: 0 };
+  const scored = [];
+  for (const player of Object.values(statsData.players || {})) {
+    const score = scorePlayerAgainstQuery(player, q);
+    if (score > 0) scored.push({ score, player });
+  }
+  scored.sort((a, b) => b.score - a.score ||
+    getPureCustomScore(b.player.modes?.classic) - getPureCustomScore(a.player.modes?.classic) ||
+    String(getDisplayName(a.player)).localeCompare(String(getDisplayName(b.player)), 'pt-BR'));
+  const results = scored.slice(0, 6).map(({ player }) => buildProfileEntry(player, avatarMap.get(String(player.discordId || ''))));
+  return { query: q, results, count: results.length };
+}
+
+// Endpoint do site: busca + avatares dos resultados em um passe.
+async function searchProfile(query) {
+  await ensureDataFiles();
+  const statsData = await loadPlayerStats();
+  const matches = searchPlayerProfiles(statsData, query, new Map());
+  const avatarMap = await getAvatarMap(matches.results.map((entry) => entry.discordId));
+  for (const entry of matches.results) {
+    const info = avatarMap.get(String(entry.discordId || ''));
+    if (info?.url) entry.avatarUrl = info.url;
+    if (info?.username && !entry.discordUsername) entry.discordUsername = info.username;
+  }
+  return matches;
+}
+
 module.exports = {
   getSiteViewModel,
   getElo,
   getInitials,
-  getDisplayName
+  getDisplayName,
+  compareInfernalAchievements,
+  searchPlayerProfiles,
+  searchProfile,
+  buildProfileEntry
 };
