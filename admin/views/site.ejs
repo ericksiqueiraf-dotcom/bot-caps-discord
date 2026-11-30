@@ -37,6 +37,7 @@
         <div class="nav-links">
           <a href="#ao-vivo">Ao vivo</a>
           <a href="#classificacao">Classificação</a>
+          <a href="#rivalidades">Rivalidades</a>
           <a href="#destaques">Destaques</a>
           <a href="#partidas">Partidas</a>
           <a href="#como-funciona">Como funciona</a>
@@ -90,6 +91,56 @@
           </div>
         </div>
       </div>
+
+      <section class="temporada">
+        <div class="wrap">
+          <div class="temporada-head">
+            <span class="temporada-capa">🏆</span>
+            <div>
+              <h2 class="temporada-titulo">Temporada #<%= season.number %> — os donos do pódio</h2>
+              <p class="temporada-sub">O ranking zera na virada da temporada. Quem chega primeiro, domina.</p>
+            </div>
+          </div>
+          <div class="temporada-grid">
+            <div class="temporada-col">
+              <span class="temporada-modo">🏆 CLASSIC</span>
+              <% temporada.classic.forEach((player) => { %>
+                <div class="temporada-row <%= player.position === 1 ? 'is-ouro' : '' %>">
+                  <span class="temporada-pos"><%= player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : '🥉' %></span>
+                  <%- include('avatar', { player, cls: 'avatar-xs' }) %>
+                  <span class="temporada-nome"><%= player.shortName %></span>
+                  <b><%= player.points %> <small>pts</small></b>
+                </div>
+              <% }) %>
+              <% if (temporada.classic.length === 0) { %><span class="temporada-vazio">Pódio aberto — jogue e entre nele</span><% } %>
+            </div>
+            <div class="temporada-col">
+              <span class="temporada-modo">⚔️ DUELOS 1X1</span>
+              <% temporada.duelo.forEach((player) => { %>
+                <div class="temporada-row <%= player.position === 1 ? 'is-ouro' : '' %>">
+                  <span class="temporada-pos"><%= player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : '🥉' %></span>
+                  <%- include('avatar', { player, cls: 'avatar-xs' }) %>
+                  <span class="temporada-nome"><%= player.shortName %></span>
+                  <b><%= player.points %> <small>V</small></b>
+                </div>
+              <% }) %>
+              <% if (temporada.duelo.length === 0) { %><span class="temporada-vazio">Ninguém duelou ainda — seja o primeiro</span><% } %>
+            </div>
+            <div class="temporada-col">
+              <span class="temporada-modo">🔥 INFERNAL</span>
+              <% temporada.infernal.forEach((player) => { %>
+                <div class="temporada-row <%= player.position === 1 ? 'is-ouro' : '' %>">
+                  <span class="temporada-pos"><%= player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : '🥉' %></span>
+                  <%- include('avatar', { player, cls: 'avatar-xs' }) %>
+                  <span class="temporada-nome"><%= player.shortName %></span>
+                  <b><%= player.points %>x <small>🔥</small></b>
+                </div>
+              <% }) %>
+              <% if (temporada.infernal.length === 0) { %><span class="temporada-vazio">5 wins seguidas = INFERNAL 🔥</span><% } %>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section id="ao-vivo" class="section">
         <div class="wrap">
@@ -242,6 +293,7 @@
             <h2 class="section-title">Classificação</h2>
             <p class="section-copy">
               Ordenado por pontos. Vitória sobe, derrota desce, e o MVP da partida ganha bônus.
+              <b>Quem lidera veste o ouro</b> — o 1º lugar aparece em destaque aqui e no Discord.
             </p>
           </div>
 
@@ -307,10 +359,66 @@
         </div>
       </section>
 
-      <section id="destaques" class="section section-dark">
+      <section id="rivalidades" class="section section-dark">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-eyebrow"><span>02</span> Destaques</div>
+            <div class="section-eyebrow"><span>02</span> Rivalidades</div>
+            <h2 class="section-title">Conquiste o topo</h2>
+            <p class="section-copy">Rankings vivos da Arena. Chegue ao 1º lugar e o seu nome fica aqui.</p>
+          </div>
+
+          <div class="rival-grid">
+            <article class="rival-card">
+              <header class="rival-head">
+                <h3>⚔️ Duelos 1x1</h3>
+                <small>Quem matar primeiro vence — <code>!duelo @alguém</code></small>
+              </header>
+              <% if (dueloTop.length === 0) { %>
+                <p class="rival-vazio">Nenhum duelo na temporada. Desafie alguém e abra o pódio!</p>
+              <% } else { %>
+                <ol class="rival-lista">
+                  <% dueloTop.forEach((player) => { %>
+                    <li class="rival-row <%= player.position === 1 ? 'rival-first' : '' %>">
+                      <span class="rival-pos"><%= player.position === 1 ? '👑' : player.position + 'º' %></span>
+                      <%- include('avatar', { player, cls: '' }) %>
+                      <span class="rival-nome"><%= player.shortName %></span>
+                      <span class="rival-valor"><b><%= player.wins %>V</b><small><%= player.losses %>D · <%= player.points > 0 ? '+' : '' %><%= player.points %> PDL</small></span>
+                    </li>
+                  <% }) %>
+                </ol>
+                <p class="rival-premio">👑 O 1º colocado é o <b>Rei dos Duelos</b> — destaque no site e no <code>!duelo rank</code> do Discord.</p>
+              <% } %>
+            </article>
+
+            <article class="rival-card">
+              <header class="rival-head">
+                <h3>🔗 Top Convites <span class="rival-mes"><%= convitesMesLabel %></span></h3>
+                <small>Traga gente nova para a Arena — <code>!convite</code> gera seu link</small>
+              </header>
+              <% if (convitesTop.length === 0) { %>
+                <p class="rival-vazio">Ninguém trouxe gente este mês. Pegue seu link e abra o pódio!</p>
+              <% } else { %>
+                <ol class="rival-lista">
+                  <% convitesTop.forEach((player) => { %>
+                    <li class="rival-row <%= player.position === 1 ? 'rival-first' : '' %>">
+                      <span class="rival-pos"><%= player.position === 1 ? '👑' : player.position + 'º' %></span>
+                      <%- include('avatar', { player, cls: '' }) %>
+                      <span class="rival-nome"><%= player.shortName %></span>
+                      <span class="rival-valor"><b><%= player.count %></b><small>convite(s)</small></span>
+                    </li>
+                  <% }) %>
+                </ol>
+                <p class="rival-premio">👑 <b>10 convites no mês = 7 dias de 👑 Lendário grátis.</b> 3 = Recrutador · 5 = destaque.</p>
+              <% } %>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="destaques" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-eyebrow"><span>03</span> Destaques</div>
             <h2 class="section-title">Quem se destaca</h2>
             <p class="section-copy">
               Conquistas que o bot acompanha: INFERNAL, sequência, MVPs e presença.
@@ -337,7 +445,7 @@
       <section id="partidas" class="section">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-eyebrow"><span>03</span> Resultados</div>
+            <div class="section-eyebrow"><span>04</span> Resultados</div>
             <h2 class="section-title">Últimas partidas</h2>
             <p class="section-copy">Os confrontos mais recentes registrados pelo bot.</p>
           </div>
@@ -378,7 +486,7 @@
       <section id="como-funciona" class="section section-dark">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-eyebrow"><span>04</span> Como funciona</div>
+            <div class="section-eyebrow"><span>05</span> Como funciona</div>
             <h2 class="section-title">Da fila ao Rift</h2>
           </div>
 
@@ -414,7 +522,7 @@
       <section id="apoie" class="section section-dark">
         <div class="wrap">
           <div class="section-head">
-            <div class="section-eyebrow"><span>05</span> Apoie o projeto</div>
+            <div class="section-eyebrow"><span>06</span> Apoie o projeto</div>
             <h2 class="section-title">Apoie nosso Discord para continuarmos nossa evolução 💜</h2>
             <p class="section-copy">
               O Clube VIP mantém a Arena de pé: eventos, premiações, melhoria de canais e novidades.

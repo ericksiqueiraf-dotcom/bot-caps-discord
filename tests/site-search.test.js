@@ -15,7 +15,7 @@ function mkPlayer({ nick, discordId = 'd1', wins = 10, losses = 5, internalRatin
     mvpCount: mvp,
     infernalCount: infernal,
     registeredAt: '2026-10-01T00:00:00.000Z',
-    modes: { classic: { customWins: wins, customLosses: losses, internalRating, baseMmr } }
+    modes: { classic: { customWins: wins, customLosses: losses, internalRating, baseMmr, ratingVersion: 2 } }
   };
 }
 
@@ -120,4 +120,72 @@ test('serialização dos insights da Riot: campos públicos, sem puuid e op.gg',
   assert.equal(serializeRiotInsights({ totalGames: 0, wins: 0, losses: 0 }, 'x#y'), null);
   assert.equal(serializeRiotInsights(null, 'x#y'), null);
   assert.equal(buildOpGgLink('sem-tag'), null);
+});
+
+// ─── Rivalidades: duelo, convites e temporada ───
+
+test('duelo top: agrega por vencedor, ordena por vitórias e desempata pelo PDL', () => {
+  const { buildDueloTop } = require('../admin/siteService');
+  const stats = { players: {
+    w1: mkPlayer({ nick: 'Alpha#br1', discordId: '1' }),
+    w2: mkPlayer({ nick: 'Beta#br1', discordId: '2' })
+  } };
+  const duelos = [
+    { a: '1', b: '2', pontos: 50, status: 'concluido', winnerId: '1', createdAt: '2026-11-01T00:00:00Z' },
+    { a: '1', b: '2', pontos: 30, status: 'concluido', winnerId: '1', createdAt: '2026-11-02T00:00:00Z' },
+    { a: '2', b: '1', pontos: 100, status: 'concluido', winnerId: '2', createdAt: '2026-11-03T00:00:00Z' },
+    { a: '1', b: '2', pontos: 40, status: 'aceito', winnerId: null, createdAt: '2026-11-04T00:00:00Z' }
+  ];
+  const top = buildDueloTop({ duelos }, stats, null);
+  assert.equal(top.length, 2);
+  assert.equal(top[0].nickname, 'Alpha#br1');
+  assert.equal(top[0].wins, 2);
+  assert.equal(top[0].losses, 1);
+  assert.equal(top[0].points, 50 + 30 - 100); // PDL líquido
+  assert.equal(top[1].nickname, 'Beta#br1');
+  assert.equal(top[1].wins, 1);
+  assert.equal(top[1].position, 2);
+});
+
+test('duelo top: vazio quando não há duelos concluídos', () => {
+  const { buildDueloTop } = require('../admin/siteService');
+  assert.equal(buildDueloTop({ duelos: [] }, { players: {} }, null).length, 0);
+});
+
+test('convites top: lê o mês corrente e mapeia nick pelo Discord', () => {
+  const { buildConvitesTop, monthLabelPT } = require('../admin/siteService');
+  const stats = { players: { a: mkPlayer({ nick: 'Recruta#br1', discordId: '77' }) } };
+  const systemMeta = { invites: { monthly: { '2026-11': { 77: 5, 88: 3 } } } };
+  const top = buildConvitesTop(systemMeta, stats);
+  assert.equal(top.length, 2);
+  assert.equal(top[0].position, 1);
+  assert.equal(top[0].nickname, 'Recruta#br1');
+  assert.equal(top[0].count, 5);
+  assert.equal(top[1].nickname, 'Membro da Arena'); // sem cadastro, nome neutro
+  assert.match(monthLabelPT(), /20\d\d/);
+});
+
+test('temporada: top 3 de classic, duelo e infernal', () => {
+  const { buildTemporadaTop3 } = require('../admin/siteService');
+  const players = {
+    c1: mkPlayer({ nick: 'TopClassic#br1', discordId: '10', wins: 40, losses: 10, internalRating: 1600, baseMmr: 600, infernal: 0 }),
+    c2: mkPlayer({ nick: 'Segundo#br1', discordId: '20', wins: 30, losses: 10, internalRating: 1500, baseMmr: 600 }),
+    c3: mkPlayer({ nick: 'Terceiro#br1', discordId: '30', wins: 25, losses: 10, internalRating: 1400, baseMmr: 600 }),
+    fire: mkPlayer({ nick: 'Fogo#br1', discordId: '40' })
+  };
+  players.fire.infernalCount = 2;
+  players.fire.infernalBestStreak = 10;
+  const stats = { players };
+  const systemMeta = { duelos: [
+    { a: '20', b: '10', pontos: 50, status: 'concluido', winnerId: '20', createdAt: '2026-11-05T00:00:00Z' }
+  ] };
+  const t = buildTemporadaTop3(stats, systemMeta, null);
+  assert.equal(t.classic.length, 3);
+  assert.equal(t.classic[0].nickname, 'TopClassic#br1');
+  assert.equal(t.duelo.length, 2); // vencedor + perdedor entram na agregação
+  assert.equal(t.duelo[0].nickname, 'Segundo#br1');
+  assert.equal(t.infernal.length, 1);
+  assert.equal(t.infernal[0].nickname, 'Fogo#br1');
+  assert.equal(t.infernal[0].points, 2);
+  assert.equal(t.infernal[0].streak, 10);
 });

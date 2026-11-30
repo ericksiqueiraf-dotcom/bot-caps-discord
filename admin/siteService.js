@@ -10,6 +10,8 @@ const {
   QUEUE_MODES
 } = require('../services/dataService');
 const { getRankedPlayersByMode, getPureCustomScore } = require('../domain/ranking/playerStats');
+const { getRankedPlayersByDuel } = require('../domain/ranking/duelRanking');
+const { ensureInvitesStore, getMonthlyTop, monthKey } = require('../services/convitesService');
 
 const SITE_DEFAULTS = {
   name: 'CAPS ARENA',
@@ -319,9 +321,11 @@ function buildRecentMatches(systemMeta) {
     }));
 }
 
-function buildTicker({ ranking, counters, recentMatches, seasonMeta, leader }) {
+function buildTicker({ ranking, counters, recentMatches, seasonMeta, leader, dueloTop, convitesTop }) {
   const items = [];
   if (leader) items.push(`LÍDER: ${leader.shortName.toUpperCase()} · ${leader.points} PTS`);
+  if (dueloTop[0]) items.push(`⚔️ REI DOS DUELOS: ${dueloTop[0].shortName.toUpperCase()} · ${dueloTop[0].wins} VITÓRIAS`);
+  if (convitesTop[0]) items.push(`🔗 RECRUTADOR DO MÊS: ${convitesTop[0].shortName.toUpperCase()} · ${convitesTop[0].count} CONVITES`);
   items.push(`${counters[0].value} JOGADORES CADASTRADOS`);
   items.push(`${counters[2].value} MVPS DISTRIBUÍDOS`);
   if (recentMatches[0]) {
@@ -330,6 +334,101 @@ function buildTicker({ ranking, counters, recentMatches, seasonMeta, leader }) {
   items.push(`TEMPORADA ${safeNumber(seasonMeta.currentSeason)} · ${seasonMeta.phase === 'official' ? 'OFICIAL' : 'TESTES'}`);
   items.push('FILA ABERTA TODO DIA');
   return items;
+}
+
+// ─── Rivalidades: Duelos 1x1 e Top Convites ───
+const RANKING_LIMIT = 5;
+
+function buildDueloTop(systemMeta, statsData, seasonMeta, limit = RANKING_LIMIT) {
+  const ranked = getRankedPlayersByDuel(systemMeta.duelos || [], statsData, seasonMeta).slice(0, limit);
+  return ranked.map((entry, index) => ({
+    position: index + 1,
+    discordId: String(entry.discordId || ''),
+    nickname: String(entry.nickname || ''),
+    shortName: getShortName(entry.nickname),
+    initials: getInitials(entry.nickname),
+    hue: getAvatarHue(entry.discordId),
+    avatarUrl: null,
+    wins: safeNumber(entry.duelWins),
+    losses: safeNumber(entry.duelLosses),
+    points: safeNumber(entry.duelPoints)
+  }));
+}
+
+function monthLabelPT(nowMs = Date.now()) {
+  const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const d = new Date(nowMs);
+  return `${meses[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function buildConvitesTop(systemMeta, statsData, limit = RANKING_LIMIT) {
+  const store = ensureInvitesStore(systemMeta);
+  const month = monthKey();
+  const top = getMonthlyTop(store, month, limit);
+  const playerByDiscordId = new Map(
+    Object.values(statsData.players || {}).map((player) => [String(player.discordId || ''), player])
+  );
+  return top.map(({ position, userId, count }) => {
+    const player = playerByDiscordId.get(String(userId));
+    const name = player?.registeredNickname || player?.nickname || null;
+    return {
+      position,
+      discordId: String(userId),
+      nickname: name || 'Membro da Arena',
+      shortName: name ? getShortName(name) : 'Membro',
+      initials: name ? getInitials(name) : '??',
+      hue: getAvatarHue(userId),
+      avatarUrl: null,
+      count: safeNumber(count)
+    };
+  });
+}
+
+// ─── TOP 3 da temporada: Classic, Duelos e INFERNAL ───
+function buildTemporadaTop3(statsData, systemMeta, seasonMeta) {
+  const classic = getRankedPlayersByMode(statsData, QUEUE_MODES.CLASSIC, null, seasonMeta)
+    .slice(0, 3)
+    .map((player, index) => ({
+      position: index + 1,
+      discordId: String(player.discordId || ''),
+      nickname: getDisplayName(player),
+      shortName: getShortName(getDisplayName(player)),
+      initials: getInitials(getDisplayName(player)),
+      hue: getAvatarHue(player.discordId),
+      avatarUrl: null,
+      points: safeNumber(player.customScore)
+    }));
+
+  const duelo = getRankedPlayersByDuel(systemMeta.duelos || [], statsData, seasonMeta)
+    .slice(0, 3)
+    .map((entry, index) => ({
+      position: index + 1,
+      discordId: String(entry.discordId || ''),
+      nickname: String(entry.nickname || ''),
+      shortName: getShortName(entry.nickname),
+      initials: getInitials(entry.nickname),
+      hue: getAvatarHue(entry.discordId),
+      avatarUrl: null,
+      points: safeNumber(entry.duelWins)
+    }));
+
+  const infernal = Object.values(statsData.players || {})
+    .filter((player) => safeNumber(player.infernalCount) > 0)
+    .sort(compareInfernalAchievements)
+    .slice(0, 3)
+    .map((player, index) => ({
+      position: index + 1,
+      discordId: String(player.discordId || ''),
+      nickname: getDisplayName(player),
+      shortName: getShortName(getDisplayName(player)),
+      initials: getInitials(getDisplayName(player)),
+      hue: getAvatarHue(player.discordId),
+      avatarUrl: null,
+      points: safeNumber(player.infernalCount),
+      streak: Math.max(safeNumber(player.infernalBestStreak), safeNumber(player.infernalLastMilestone))
+    }));
+
+  return { classic, duelo, infernal };
 }
 
 async function getSiteViewModel(options = {}) {
@@ -352,16 +451,19 @@ async function getSiteViewModel(options = {}) {
   const lobbies = buildLobbies(queueData);
   const highlights = buildHighlights(statsData);
   const supporters = await buildSupporters();
+  const dueloTop = buildDueloTop(systemMeta, statsData, seasonMeta);
+  const convitesTop = buildConvitesTop(systemMeta, statsData);
+  const temporada = buildTemporadaTop3(statsData, systemMeta, seasonMeta);
 
   // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
   const avatarIds = [
-    ...[live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters]
+    ...[live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
       .flat(2)
       .map((entry) => entry?.discordId),
     ...playersAvatarCandidates(statsData, currentMatchData)
   ];
   const avatarMap = await getAvatarMap(avatarIds);
-  attachAvatars([live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters].flat(2), avatarMap);
+  attachAvatars([live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
 
@@ -380,7 +482,7 @@ async function getSiteViewModel(options = {}) {
       phaseLabel: seasonMeta.phase === 'official' ? 'Temporada Oficial' : 'Fase de Testes',
       startedLabel: formatDate(seasonMeta.startedAt)
     },
-    ticker: buildTicker({ ranking, counters, recentMatches, seasonMeta, leader: ranking.podium[0] || null }),
+    ticker: buildTicker({ ranking, counters, recentMatches, seasonMeta, leader: ranking.podium[0] || null, dueloTop, convitesTop }),
     live,
     lobbies,
     totalInQueue: totalOnline,
@@ -388,6 +490,10 @@ async function getSiteViewModel(options = {}) {
     ranking,
     highlights,
     recentMatches,
+    dueloTop,
+    convitesTop,
+    convitesMesLabel: monthLabelPT(),
+    temporada,
     clube: {
       apoiadorPreco: safeNumber(config.clubePagamentos?.apoiador?.preco, 9.99).toFixed(2).replace('.', ','),
       lendarioPreco: safeNumber(config.clubePagamentos?.lendario?.preco, 14.9).toFixed(2).replace('.', ',')
@@ -681,5 +787,9 @@ module.exports = {
   buildProfileEntry,
   serializeRiotInsights,
   buildOpGgLink,
-  comTimeout
+  comTimeout,
+  buildDueloTop,
+  buildConvitesTop,
+  buildTemporadaTop3,
+  monthLabelPT
 };
