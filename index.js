@@ -146,10 +146,9 @@ function buildSlashCommands() {
           { name: 'Lendário', value: 'lendario' }
         ))
       .addIntegerOption((option) => option.setName('dias').setDescription('Dias (padrão do tier)').setRequired(false).setMinValue(1).setMaxValue(365)),
-    new SlashCommandBuilder().setName('palpite').setDescription('Aposte pontos no vencedor de uma partida ativa; também pode apostar como espectador.')
+    new SlashCommandBuilder().setName('palpite').setDescription('Aposte no vencedor de uma partida ativa (vale a média de PDL da partida).')
       .addIntegerOption((option) => option.setName('time').setDescription('Time vencedor').setRequired(true)
         .addChoices({ name: 'Time 1', value: 1 }, { name: 'Time 2', value: 2 }))
-      .addIntegerOption((option) => option.setName('pontos').setDescription('10 a 100').setRequired(true).setMinValue(10).setMaxValue(100))
       .addStringOption((option) => option.setName('sala').setDescription('Sala A, B etc. (necessária se houver várias partidas)').setRequired(false)),
     new SlashCommandBuilder().setName('missoes').setDescription('Suas missões da semana.'),
     new SlashCommandBuilder().setName('duelo').setDescription('Desafie alguém para um duelo de PDL.')
@@ -1432,9 +1431,8 @@ client.on('interactionCreate', async (interaction) => {
       }
       case 'palpite': {
         const palpiteTime = interaction.options.getInteger('time');
-        const palpitePontos = interaction.options.getInteger('pontos');
         const palpiteSala = interaction.options.getString('sala');
-        await handlers.handlePalpiteCommand(context, [String(palpiteTime), String(palpitePontos), ...(palpiteSala ? [palpiteSala] : [])]);
+        await handlers.handlePalpiteCommand(context, [String(palpiteTime), ...(palpiteSala ? [palpiteSala] : [])]);
         break;
       }
       case 'missoes':

@@ -7,9 +7,13 @@ const {
   loadCurrentMatch,
   loadSeasonMeta,
   loadSystemMeta,
+  savePlayerStats,
+  saveCurrentMatch,
+  withQueueOperationLock,
   QUEUE_MODES
 } = require('../services/dataService');
-const { getRankedPlayersByMode, getPureCustomScore } = require('../domain/ranking/playerStats');
+const { getRankedPlayersByMode, getPureCustomScore, getStatsBucketKey, getModeStats, normalizePlayerModes } = require('../domain/ranking/playerStats');
+const { getStoredPlayerStats, upsertPlayerStats, estimateMatchStake } = require('../utils/lobbyUtils');
 const { getRankedPlayersByDuel } = require('../domain/ranking/duelRanking');
 const { ensureInvitesStore, getMonthlyTop, monthKey } = require('../services/convitesService');
 
@@ -263,7 +267,7 @@ function buildTeamPlayers(team) {
   });
 }
 
-function buildLiveState(currentMatchData) {
+function buildLiveState(currentMatchData, statsData = null) {
   const entries = Object.entries(currentMatchData.matches || {});
   const active = entries.find(([, entry]) => entry?.active) || entries[0];
 
@@ -273,6 +277,7 @@ function buildLiveState(currentMatchData) {
   const match = entry.match || {};
   const teamOne = buildTeamPlayers(match.teamOne);
   const teamTwo = buildTeamPlayers(match.teamTwo);
+  const estimativa = estimateMatchStake(match);
 
   return {
     matchId,
@@ -284,7 +289,11 @@ function buildLiveState(currentMatchData) {
     teamOne,
     teamTwo,
     totalMmrOne: teamOne.reduce((sum, player) => sum + player.mmr, 0),
-    totalMmrTwo: teamTwo.reduce((sum, player) => sum + player.mmr, 0)
+    totalMmrTwo: teamTwo.reduce((sum, player) => sum + player.mmr, 0),
+    stake: estimativa ? estimativa.stake : null,
+    ganhoMedio: estimativa ? estimativa.ganhoMedio : null,
+    perdaMedia: estimativa ? estimativa.perdaMedia : null,
+    palpites: statsData ? buildLivePalpites(entry, statsData) : null
   };
 }
 
@@ -447,7 +456,7 @@ async function getSiteViewModel(options = {}) {
   const ranking = buildRanking(statsData, seasonMeta);
   const counters = buildCounters(statsData, systemMeta, ranking.total);
   const recentMatches = buildRecentMatches(systemMeta);
-  const live = buildLiveState(currentMatchData);
+  const live = buildLiveState(currentMatchData, statsData);
   const lobbies = buildLobbies(queueData);
   const highlights = buildHighlights(statsData);
   const supporters = await buildSupporters();
@@ -457,15 +466,31 @@ async function getSiteViewModel(options = {}) {
 
   // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
   const avatarIds = [
-    ...[live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
+    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
       .flat(2)
       .map((entry) => entry?.discordId),
     ...playersAvatarCandidates(statsData, currentMatchData)
   ];
   const avatarMap = await getAvatarMap(avatarIds);
-  attachAvatars([live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
+  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
+
+  // Sessão do site (login Discord) + saldo do jogador logado.
+  let session = { logged: false, username: '', avatarUrl: '', saldo: null };
+  const sessaoId = String(options.session?.id || '');
+  if (/^\d{15,21}$/.test(sessaoId)) {
+    const { saldo } = getPlayerSaldo(statsData, sessaoId);
+    const ownAvatar = avatarMap.get(sessaoId);
+    session = {
+      logged: true,
+      id: sessaoId,
+      username: String(options.session.username || ''),
+      avatarUrl: ownAvatar?.url || options.session.avatarUrl || '',
+      saldo,
+      jaApostou: Boolean(live?.palpites?.apostadores?.some((a) => a.discordId === sessaoId))
+    };
+  }
 
   return {
     site: {
@@ -494,6 +519,8 @@ async function getSiteViewModel(options = {}) {
     convitesTop,
     convitesMesLabel: monthLabelPT(),
     temporada,
+    session,
+    oauthConfigured: Boolean(options.oauthConfigured),
     clube: {
       apoiadorPreco: safeNumber(config.clubePagamentos?.apoiador?.preco, 9.99).toFixed(2).replace('.', ','),
       lendarioPreco: safeNumber(config.clubePagamentos?.lendario?.preco, 14.9).toFixed(2).replace('.', ',')
@@ -776,6 +803,137 @@ async function searchProfile(query) {
   return matches;
 }
 
+// ─── Bolão do site: palpites da partida ao vivo ───
+// Mesmo formato do !palpite: currentMatch.matches[id].palpites[discordId] =
+// { time, pontos, betAt }. A liquidação proporcional do !vitoria (registerVictory)
+// credita automaticamente — o site só precisa debitar na hora e gravar aqui.
+
+const PALPITE_WINDOW_MS = 5 * 60 * 1000;
+
+// Puro e testável: regras do palpite (iguais ao !palpite do Discord).
+// O valor da aposta é a média de PDL da partida (stake) — não é escolhido pelo usuário.
+function validateBetRules({ registered, alreadyBet, matchActive, ageMs, saldo, stake, time }) {
+  if (!registered) return { ok: false, error: 'nao_cadastrado' };
+  if (!matchActive) return { ok: false, error: 'partida_inativa' };
+  if (!['1', '2'].includes(String(time))) return { ok: false, error: 'time_invalido' };
+  const valor = Math.round(Number(stake));
+  if (!Number.isInteger(valor) || valor < 1) return { ok: false, error: 'stake_invalido' };
+  if (alreadyBet) return { ok: false, error: 'ja_apostou' };
+  const idade = Number(ageMs);
+  if (!Number.isFinite(idade) || idade < 0 || idade > PALPITE_WINDOW_MS) {
+    return { ok: false, error: 'janela_encerrada' };
+  }
+  if (Number(saldo) < valor) return { ok: false, error: 'saldo_insuficiente' };
+  return { ok: true, valor };
+}
+
+// Distribuição dos palpites da partida (para o card ao vivo).
+function buildLivePalpites(matchEntry, statsData) {
+  const palpites = matchEntry?.palpites || {};
+  const porTime = {
+    '1': { count: 0, pontos: 0 },
+    '2': { count: 0, pontos: 0 }
+  };
+  const apostadores = [];
+  const byDiscordId = new Map(
+    Object.values(statsData?.players || {}).map((player) => [String(player.discordId || ''), player])
+  );
+  for (const [discordId, aposta] of Object.entries(palpites)) {
+    const time = String(aposta?.time) === '2' ? '2' : '1';
+    const pontos = safeNumber(aposta?.pontos);
+    porTime[time].count += 1;
+    porTime[time].pontos += pontos;
+    const player = byDiscordId.get(String(discordId));
+    const name = getDisplayName(player || { nickname: `Jogador ${discordId.slice(-4)}` });
+    apostadores.push({
+      discordId: String(discordId),
+      name,
+      shortName: getShortName(name),
+      initials: getInitials(name),
+      hue: getAvatarHue(discordId),
+      avatarUrl: null,
+      time,
+      pontos
+    });
+  }
+  apostadores.sort((a, b) => b.pontos - a.pontos);
+  const total = porTime['1'].pontos + porTime['2'].pontos;
+  const totalApostas = porTime['1'].count + porTime['2'].count;
+  return {
+    total,
+    totalApostas,
+    time1: porTime['1'],
+    time2: porTime['2'],
+    percent1: total > 0 ? Math.round((porTime['1'].pontos / total) * 100) : 0,
+    percent2: total > 0 ? Math.round((porTime['2'].pontos / total) * 100) : 0,
+    apostadores
+  };
+}
+
+// Saldo de pontos do jogador (internalRating do Classic — mesma régua do !palpite).
+function getPlayerSaldo(statsData, discordId) {
+  const stored = getStoredPlayerStats(statsData, { discordId: String(discordId || '') });
+  if (!stored) return { saldo: null, registered: false, stored: null };
+  const modeStats = getModeStats(stored, QUEUE_MODES.CLASSIC);
+  return {
+    saldo: Math.floor(Number(modeStats?.internalRating || 0)),
+    registered: Boolean(stored.registeredNickname || stored.nickname),
+    stored
+  };
+}
+
+// Aposta via site: valida, debita e grava no formato do !palpite.
+// O valor é a média de PDL da partida (estimateMatchStake) — igual ao !palpite.
+async function placeBet({ discordId, matchId, time }) {
+  if (!/^\d{15,21}$/.test(String(discordId || ''))) return { ok: false, error: 'nao_logado' };
+  await ensureDataFiles();
+  return withQueueOperationLock('site:palpite', async () => {
+    const statsData = await loadPlayerStats();
+    const { saldo, registered, stored } = getPlayerSaldo(statsData, discordId);
+
+    const currentMatchData = await loadCurrentMatch();
+    const found = Object.entries(currentMatchData.matches || {})
+      .find(([id, entry]) => id === String(matchId) && entry?.active && entry?.match);
+    const matchEntry = found ? found[1] : null;
+    const match = matchEntry?.match || null;
+    const estimativa = match ? estimateMatchStake(match) : null;
+    const ageMs = match ? Date.now() - new Date(match.createdAt || 0).getTime() : NaN;
+    const alreadyBet = Boolean(matchEntry?.palpites?.[String(discordId)]);
+
+    const regra = validateBetRules({
+      registered,
+      alreadyBet,
+      matchActive: Boolean(matchEntry),
+      ageMs,
+      saldo,
+      stake: estimativa?.stake,
+      time
+    });
+    if (!regra.ok) return regra;
+
+    // Débito na hora (mesma mecânica do !palpite).
+    const bucketKey = getStatsBucketKey(match.mode, match.format);
+    const modeStats = getModeStats(stored, match.mode, match.format);
+    upsertPlayerStats(statsData, stored, {
+      modes: {
+        ...normalizePlayerModes(stored),
+        [bucketKey]: { ...modeStats, internalRating: Number(modeStats.internalRating || 0) - regra.valor }
+      }
+    });
+    await savePlayerStats(statsData);
+
+    matchEntry.palpites ||= {};
+    matchEntry.palpites[String(discordId)] = {
+      time: String(time),
+      pontos: regra.valor,
+      betAt: new Date().toISOString()
+    };
+    await saveCurrentMatch(currentMatchData);
+
+    return { ok: true, time: String(time), pontos: regra.valor, matchId: String(matchId) };
+  });
+}
+
 module.exports = {
   getSiteViewModel,
   getElo,
@@ -791,5 +949,9 @@ module.exports = {
   buildDueloTop,
   buildConvitesTop,
   buildTemporadaTop3,
-  monthLabelPT
+  monthLabelPT,
+  validateBetRules,
+  buildLivePalpites,
+  placeBet,
+  getPlayerSaldo
 };

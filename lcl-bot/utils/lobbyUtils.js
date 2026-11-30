@@ -18,7 +18,7 @@ const {
   loadDashboardMeta, saveDashboardMeta,
   loadLclQueue, saveLclQueue
 } = require('../services/dataService');
-const { calculateSeedRating, calculateHybridMmr, calculateEloDelta, RATING_VERSION, DEFAULT_CUSTOM_POINTS } = require('../services/balanceService');
+const { calculateSeedRating, calculateHybridMmr, calculateEloDelta, calculateTeamPdlDelta, RATING_VERSION, DEFAULT_CUSTOM_POINTS } = require('../services/balanceService');
 
 const THEME = {
   SUCCESS: '#00ff88',
@@ -2910,7 +2910,30 @@ async function postSeasonSummaryToSeasonLog(guild, archivedSeason) {
   await channel.send({ embeds: [embed] }).catch(() => null);
 }
 
+// Valor da aposta do bolão: a média de PDL que a partida vale (ganho/perda),
+// estimada pelo mesmo Elo por time do registerVictory. Espectador ganha/perde
+// na mesma escala de quem joga — ninguém infla o bolo com pontos altos.
+function estimateMatchStake(match) {
+  const sumMmr = (team) => (team || []).reduce((sum, player) => sum + Number(player.mmr || player.internalRating || 0), 0);
+  const teamOneTotal = sumMmr(match?.teamOne);
+  const teamTwoTotal = sumMmr(match?.teamTwo);
+  if (!teamOneTotal || !teamTwoTotal) return null;
+  const games = 20; // K médio da Arena
+  const t1Win = calculateTeamPdlDelta({ teamTotal: teamOneTotal, oppTotal: teamTwoTotal, games, won: true });
+  const t2Win = calculateTeamPdlDelta({ teamTotal: teamTwoTotal, oppTotal: teamOneTotal, games, won: true });
+  const t1Loss = Math.abs(calculateTeamPdlDelta({ teamTotal: teamOneTotal, oppTotal: teamTwoTotal, games, won: false }));
+  const t2Loss = Math.abs(calculateTeamPdlDelta({ teamTotal: teamTwoTotal, oppTotal: teamOneTotal, games, won: false }));
+  const ganhoMedio = (t1Win + t2Win) / 2;
+  const perdaMedia = (t1Loss + t2Loss) / 2;
+  return {
+    stake: Math.max(1, Math.round((ganhoMedio + perdaMedia) / 2)),
+    ganhoMedio: Math.round(ganhoMedio),
+    perdaMedia: Math.round(perdaMedia)
+  };
+}
+
 module.exports = {
+  estimateMatchStake,
   isGuildAllowed,
   getSeasonDisplayLabel,
   formatDateTimeForHistory,

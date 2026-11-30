@@ -44,8 +44,19 @@
           <a href="#apoie">Apoie</a>
           <a href="#buscar">Buscar</a>
         </div>
-        <% if (site.panelUrl) { %>
+        <% if (session.logged) { %>
+          <a class="nav-user" href="/logout" title="Sair do bolão">
+            <% if (session.avatarUrl) { %>
+              <img class="avatar avatar-img avatar-xs" src="<%= session.avatarUrl %>" alt="" referrerpolicy="no-referrer" style="--hue: 42" />
+            <% } else { %>
+              <span class="avatar avatar-xs" style="--hue: 42"><%= (session.username || '?').slice(0, 2).toUpperCase() %></span>
+            <% } %>
+            <span class="nav-user-nome"><%= session.username %></span>
+          </a>
+        <% } else if (site.panelUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.panelUrl %>">Painel</a>
+        <% } else if (site.oauthConfigured) { %>
+          <a class="btn btn-ghost btn-sm" href="/login">Entrar</a>
         <% } else if (site.inviteUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Discord</a>
         <% } %>
@@ -190,6 +201,51 @@
                     </div>
                   <% }) %>
                 </div>
+              </div>
+
+              <div class="palpite-box">
+                <div class="palpite-head">
+                  <span class="palpite-titulo">🎯 Palpites da Arena</span>
+                  <% if (live.stake) { %>
+                    <span class="palpite-stake">cada aposta vale <b><%= live.stake %> pts</b> <small>(média da partida: +<%= live.ganhoMedio %>/−<%= live.perdaMedia %>)</small></span>
+                  <% } %>
+                </div>
+                <% if (live.palpites && live.palpites.total > 0) { %>
+                  <div class="palpite-barra">
+                    <span class="palpite-barra-azul" style="width: <%= live.palpites.percent1 %>%"></span>
+                    <span class="palpite-barra-vermelha" style="width: <%= live.palpites.percent2 %>%"></span>
+                  </div>
+                  <div class="palpite-totais">
+                    <span style="color:#4d8dff">🟦 <%= live.palpites.percent1 %>% · <%= live.palpites.time1.pontos %> pts</span>
+                    <span><%= live.palpites.totalApostas %> palpite(s)</span>
+                    <span style="color:#ff4d5e"><%= live.palpites.percent2 %>% · <%= live.palpites.time2.pontos %> pts 🟥</span>
+                  </div>
+                  <div class="palpite-apostadores">
+                    <% live.palpites.apostadores.forEach((apostador) => { %>
+                      <span class="palpite-apostador <%= apostador.time === '1' ? 'is-azul' : 'is-vermelho' %>" title="<%= apostador.time === '1' ? 'Time azul' : 'Time vermelho' %>">
+                        <%- include('avatar', { player: apostador, cls: 'avatar-xs' }) %>
+                        <%= apostador.shortName %> <b><%= apostador.pontos %></b>
+                      </span>
+                    <% }) %>
+                  </div>
+                <% } else { %>
+                  <p class="palpite-vazio">Ninguém apostou nesta partida ainda. O bolo espera o primeiro palpite!</p>
+                <% } %>
+
+                <% if (session.logged) { %>
+                  <% if (session.jaApostou) { %>
+                    <p class="palpite-status">✅ Você já apostou nesta partida — boa sorte!</p>
+                  <% } else if (live.stake) { %>
+                    <div class="palpite-acoes">
+                      <span class="palpite-saldo">Seu saldo: <b><%= session.saldo %> pts</b></span>
+                      <button class="btn palpite-apostar is-azul" data-time="1">Apostar no Azul (<%= live.stake %> pts)</button>
+                      <button class="btn palpite-apostar is-vermelho" data-time="2">Apostar no Vermelho (<%= live.stake %> pts)</button>
+                    </div>
+                  <% } %>
+                  <p class="palpite-msg" id="palpite-msg"></p>
+                <% } else if (site.oauthConfigured) { %>
+                  <a class="btn btn-discord btn-sm" href="/login">Entrar com o Discord para apostar</a>
+                <% } %>
               </div>
 
               <div class="live-foot">
@@ -744,6 +800,56 @@
             .catch(function () {
               alvo.innerHTML = '<p class="perfil-vazio">Não consegui buscar agora. Tente de novo em instantes.</p>';
             });
+        });
+      })();
+    </script>
+    <script>
+      // Bolão: apostar no time vencedor (a aposta vale a média de PDL da partida).
+      (function () {
+        var botoes = document.querySelectorAll('.palpite-apostar');
+        if (!botoes.length) return;
+        var matchId = '<%= live.matchId %>';
+        var msg = document.getElementById('palpite-msg');
+
+        function mensagem(texto) { if (msg) msg.textContent = texto; }
+
+        var ERROS = {
+          nao_logado: 'Entre com o Discord para apostar.',
+          nao_cadastrado: 'Cadastre-se no Discord primeiro: !cadastrar Nick#TAG.',
+          partida_inativa: 'Essa partida não está mais ativa.',
+          time_invalido: 'Escolha um time válido.',
+          stake_invalido: 'Não consegui calcular o valor da aposta.',
+          ja_apostou: 'Você já apostou nesta partida.',
+          janela_encerrada: 'Apostas encerradas (vale nos primeiros 5 minutos).',
+          saldo_insuficiente: 'Saldo insuficiente para essa aposta.',
+          muito_rapido: 'Calma! Tente de novo em instantes.'
+        };
+
+        botoes.forEach(function (botao) {
+          botao.addEventListener('click', function () {
+            if (botao.disabled) return;
+            botoes.forEach(function (b) { b.disabled = true; });
+            mensagem('Registrando aposta…');
+            fetch('/palpite', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ matchId: matchId, time: botao.getAttribute('data-time') })
+            })
+              .then(function (res) { return res.json(); })
+              .then(function (data) {
+                if (data.ok) {
+                  mensagem('🎯 Aposta registrada: ' + data.pontos + ' pts no time ' + data.time + '!');
+                  setTimeout(function () { location.reload(); }, 1200);
+                } else {
+                  mensagem('❌ ' + (ERROS[data.error] || 'Não deu para apostar agora. Tente de novo.'));
+                  botoes.forEach(function (b) { b.disabled = false; });
+                }
+              })
+              .catch(function () {
+                mensagem('❌ Falha de conexão. Tente de novo.');
+                botoes.forEach(function (b) { b.disabled = false; });
+              });
+          });
         });
       })();
     </script>
