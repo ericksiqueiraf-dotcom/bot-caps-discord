@@ -5,6 +5,15 @@
 
 ---
 
+## Estado Operacional — 2026-11-30
+
+- **Site dos jogadores publicado como app separado:** `publicSite.js` (Express) serve a página em `/`, assets e `/health`, **somente leitura** — nenhuma rota de escrita, para não expor o painel. Rodar com `npm run site:start` (porta 3040 ou `PORT`). O admin continua servindo `/site` localmente e mostra o botão "Painel"; no app público o botão vira "Discord".
+- **Twitch na partida:** `config.site.twitchUrl` (`https://www.twitch.tv/capsarenatv`) gera botão "Assistir ao vivo" no card da partida, "Acompanhar na Twitch" no estado de fila e "Assistir na Twitch" no CTA. Deixar vazio esconde.
+- **Guia de compartilhamento:** `docs/SITE_PUBLICO.md` — túnel Cloudflare para teste rápido e deploy no Railway (serviço novo, start `npm run site:start`, variáveis `MONGODB_URI`/`MONGODB_DB`). **Nunca** expor a porta 3030: o painel principal ainda não tem login.
+- **Cuidado com PM2:** o `caps-admin` roda via PM2; depois de qualquer alteração na página é preciso `pm2 restart caps-admin`, senão o processo antigo responde `Cannot GET /site`.
+- **LCL admin:** o dono pediu para deixar de lado; as alterações de tema/login ficaram **sem commit** em `lcl-bot/admin/*` (não fazem parte desta entrega).
+- **Validação:** `node --check` ok; render real do site com 2 links da Twitch, sem `undefined`; app público com `/health` e bloqueio de escrita (validar em porta livre).
+
 ## Estado Operacional — 2026-11-29
 
 - **Referência estudada:** `fenixsupremacy.com.br` (inhouse de LoL) — landing pública com hero cinematográfico, letreiro de fatos, partida ao vivo, 4 contadores, pódio + tabela de ranking, meta de campeões, últimas partidas com MVP e "como funciona". Ficha de partida em `/liga/partida/<id>` com bans/picks, MVP com votos, tabela de stats e links op.gg.

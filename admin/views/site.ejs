@@ -41,7 +41,11 @@
           <a href="#partidas">Partidas</a>
           <a href="#como-funciona">Como funciona</a>
         </div>
-        <a class="btn btn-ghost btn-sm" href="/">Painel</a>
+        <% if (site.panelUrl) { %>
+          <a class="btn btn-ghost btn-sm" href="<%= site.panelUrl %>">Painel</a>
+        <% } else if (site.inviteUrl) { %>
+          <a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Discord</a>
+        <% } %>
       </nav>
 
       <header class="hero">
@@ -95,7 +99,17 @@
                   <span class="live-dot">● Ao vivo</span>
                   <span class="live-title">Partida <b>#<%= live.letter %></b></span>
                 </div>
-                <span class="live-meta"><%= live.modeLabel %> · em andamento · <%= live.minutes %> min</span>
+                <div class="live-head-right">
+                  <span class="live-meta"><%= live.modeLabel %> · em andamento · <%= live.minutes %> min</span>
+                  <% if (site.twitchUrl) { %>
+                    <a class="btn btn-twitch btn-sm" href="<%= site.twitchUrl %>" target="_blank" rel="noreferrer">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                        <path d="M4.265 3 3 6.236v13.11h3.882V21h2.117l1.412-1.654h3.53L21 13.235V3H4.265Zm14.853 9.53-2.824 2.823h-3.53l-1.412 1.412v-1.412H7.882V4.412h11.236v8.118ZM10.94 6.53h1.412v5.294H10.94V6.53Zm5.647 0h1.412v5.294h-1.412V6.53Z" />
+                      </svg>
+                      Assistir ao vivo
+                    </a>
+                  <% } %>
+                </div>
               </div>
 
               <div class="live-grid">
@@ -138,7 +152,17 @@
                   <span class="live-dot live-dot-idle">● Fila aberta</span>
                   <span class="live-title">Nenhuma partida ao vivo</span>
                 </div>
-                <span class="live-meta"><%= totalInQueue %> na fila agora</span>
+                <div class="live-head-right">
+                  <span class="live-meta"><%= totalInQueue %> na fila agora</span>
+                  <% if (site.twitchUrl) { %>
+                    <a class="btn btn-twitch btn-sm" href="<%= site.twitchUrl %>" target="_blank" rel="noreferrer">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                        <path d="M4.265 3 3 6.236v13.11h3.882V21h2.117l1.412-1.654h3.53L21 13.235V3H4.265Zm14.853 9.53-2.824 2.823h-3.53l-1.412 1.412v-1.412H7.882V4.412h11.236v8.118ZM10.94 6.53h1.412v5.294H10.94V6.53Zm5.647 0h1.412v5.294h-1.412V6.53Z" />
+                      </svg>
+                      Acompanhar na Twitch
+                    </a>
+                  <% } %>
+                </div>
               </div>
 
               <% if (lobbies.length > 0) { %>
@@ -368,6 +392,9 @@
           <div class="cta-actions">
             <% if (site.inviteUrl) { %>
               <a class="btn btn-discord" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Entrar no Discord</a>
+            <% } %>
+            <% if (site.twitchUrl) { %>
+              <a class="btn btn-twitch" href="<%= site.twitchUrl %>" target="_blank" rel="noreferrer">Assistir na Twitch</a>
             <% } %>
             <a class="btn btn-primary" href="#classificacao">Ver classificação</a>
           </div>

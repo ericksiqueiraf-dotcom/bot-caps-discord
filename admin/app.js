@@ -59,7 +59,7 @@ app.get('/', async (req, res, next) => {
 // Pagina publica (vitrine) do inhouse: ranking, ao vivo, destaques e partidas.
 app.get('/site', async (req, res, next) => {
   try {
-    const viewModel = await getSiteViewModel();
+    const viewModel = await getSiteViewModel({ panelUrl: '/' });
     res.render('site', viewModel);
   } catch (error) {
     next(error);

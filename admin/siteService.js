@@ -15,6 +15,7 @@ const SITE_DEFAULTS = {
   name: 'CAPS ARENA',
   tagline: 'Custom 5x5 todo dia',
   inviteUrl: '',
+  twitchUrl: 'https://www.twitch.tv/capsarenatv',
   logoImage: 'IMAGENS/Logo dourado CAPS ARENA LOL SEM FUNDO.png',
   heroImage: 'IMAGENS/banner caps arena.png'
 };
@@ -311,7 +312,7 @@ function buildTicker({ ranking, counters, recentMatches, seasonMeta, leader }) {
   return items;
 }
 
-async function getSiteViewModel() {
+async function getSiteViewModel(options = {}) {
   await ensureDataFiles();
 
   const [statsData, queueData, currentMatchData, seasonMeta, systemMeta] = await Promise.all([
@@ -338,6 +339,8 @@ async function getSiteViewModel() {
       name: siteConfig.name,
       tagline: siteConfig.tagline,
       inviteUrl: siteConfig.inviteUrl,
+      twitchUrl: siteConfig.twitchUrl,
+      panelUrl: String(options.panelUrl || ''),
       logoUrl: `/assets/caps/${encodeURIComponent(siteConfig.logoImage.replace(/^IMAGENS\//, ''))}`,
       heroUrl: `/assets/caps/${encodeURIComponent(siteConfig.heroImage.replace(/^IMAGENS\//, ''))}`
     },
