@@ -229,3 +229,46 @@ Discord. É exatamente o que o bot já produz.
 2. Nome/identidade: "CAPS ARENA" com ouro + preto (o banner atual já é dourado).
 3. Meta de campeões: começar com "destaques" (sem pick/ban) ou já instrumentar o draft?
 4. Onde publicar: mesma porta do admin (`:3030/site`) ou app separado (`:3033`)?
+
+---
+
+## 8. Implementação — opção A (feita em 2026-11-29)
+
+Decisão do dono: **A agora, C quando solicitado** (site primeiro, embeds depois).
+
+### Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `admin/siteService.js` | Monta o view-model a partir de `dataService` + `domain/ranking` (ranking, ao vivo, contadores, destaques, últimas partidas) |
+| `admin/views/site.ejs` | Landing pública (hero, ticker, ao vivo/fila, contadores, pódio + top 10, destaques, resultados, como funciona, CTA) |
+| `admin/public/site.css` | Design system próprio (preto + ouro, Oswald + Inter, responsivo, `prefers-reduced-motion`) |
+| `admin/app.js` | Rota `GET /site` + estático `GET /assets/caps/*` (serve `IMAGENS/`) |
+| `config.json` | Bloco novo `site` (nome, tagline, `inviteUrl`, logo, banner) |
+
+### O que a página mostra (com dados reais)
+
+- **Ao vivo:** `currentMatch` ativo (times + elo somado) ou estado de fila com `queue.lobbies`.
+- **Contadores:** cadastrados, no ranking Classic, MVPs distribuídos (`mvpCount`) e duelos concluídos (`systemMeta.duelos`).
+- **Ranking:** `getRankedPlayersByMode(CLASSIC)` — pódio 1-3 + linhas 4-10, com elo derivado de `baseMmr`, V-D, winrate e MVPs.
+- **Destaques (no lugar do "Meta de campeões"):** mais INFERNAL, maior sequência, mais MVPs, mais jogos.
+- **Últimas partidas:** `systemMeta.recentVictories` (até 5) com os dois times e o vencedor.
+- **Como funciona:** cadastro → fila → times → glória (fluxo real do bot).
+
+### Como usar
+
+1. Suba o painel: `npm run admin:start` (porta `ADMIN_PORT`, padrão 3030).
+2. Abra `http://localhost:3030/site`.
+3. Para o botão "Entrar no Discord", preencha `site.inviteUrl` no `config.json`.
+4. Logo/banner são lidos de `IMAGENS/` via `/assets/caps/` (sem duplicar arquivos).
+
+### Limitações conscientes
+
+- Sem pick/ban, campeões e K/D/A (o bot não registra) — por isso não há "meta de campeões" nem arte de campeão.
+- Avatares são iniciais coloridas (o painel não tem cliente Discord para buscar avatar).
+- A página é read-only e não exige login; o restante do admin continua como estava.
+
+### Próximo passo (opção C)
+
+- Embeds/painéis no Discord reaproveitando o mesmo view-model (ranking em pódio, card ao vivo, resultado com MVP).
+

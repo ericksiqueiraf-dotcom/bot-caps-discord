@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const path = require('path');
 const express = require('express');
+const { getSiteViewModel } = require('./siteService');
 const {
   getDashboardViewModel,
   updatePlayer,
@@ -25,6 +26,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use('/static', express.static(path.join(__dirname, 'public')));
+// Arte oficial (banner, logo) servida para a pagina publica /site.
+app.use('/assets/caps', express.static(path.join(__dirname, '..', 'IMAGENS')));
 
 function buildRedirect(res, message, type = 'success', query = '') {
   const params = new URLSearchParams(query);
@@ -48,6 +51,16 @@ app.get('/', async (req, res, next) => {
       queueModes: QUEUE_MODES,
       aramFormats: KNOWN_ARAM_FORMATS
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Pagina publica (vitrine) do inhouse: ranking, ao vivo, destaques e partidas.
+app.get('/site', async (req, res, next) => {
+  try {
+    const viewModel = await getSiteViewModel();
+    res.render('site', viewModel);
   } catch (error) {
     next(error);
   }

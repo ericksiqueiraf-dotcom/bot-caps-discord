@@ -12,6 +12,10 @@
 - **Diagnóstico de encaixe:** o bot já tem partida ao vivo, ranking (classic/tiers/infernal/duelo/tt3x3), V-D/WR/pontos, MVP, elo e histórico. **Não tem** pick/ban, stats de K/D/A, duo nem app desktop — por isso "Meta de campeões" e o draft ficam para fase 2 (ou viram "destaques": TOP 1 INFERNAL, streak, TOP Voz, TOP Convites).
 - **Decisão pendente do dono:** entregar como página pública no painel (Express/EJS, recomendado), como embeds/painéis no Discord, ou os dois. Nada de código de produção foi alterado nesta sessão.
 
+- **Implementado (opção A — página pública):** `GET /site` no painel (`admin/app.js`), view `admin/views/site.ejs`, CSS `admin/public/site.css`, view-model `admin/siteService.js` e bloco `site` no `config.json`. Estático `GET /assets/caps/*` serve a pasta `IMAGENS/` (logo/banner sem duplicar). Lê `playerStats`, `queue`, `currentMatch`, `seasonMeta` e `systemMeta`: pódio + top 10 Classic, contadores, destaques (INFERNAL/streak/MVP/jogos), últimas partidas (`recentVictories`) e ao vivo/fila.
+- **Validação:** `node --check` ok; render real gerou 29 KB (3 pódios, 7 linhas, 4 partidas, 3 destaques, 12 itens de ticker, sem `undefined`); smoke test em porta livre: `/site` 200, `/static/site.css` 200, `/assets/caps/banner...png` 200. **Atenção:** a porta 3099 da máquina está ocupada por outro app (`node server.js`) — testar o admin sempre em porta livre.
+- **Limitações:** sem pick/ban/campeões/K-D-A (o bot não registra), então "Meta" virou "Destaques"; avatares são iniciais coloridas (painel não tem cliente Discord). Opção **C** (embeds no Discord) fica para quando o dono pedir.
+
 ## Estado Operacional — 2026-11-27
 
 - **Clube VIP unificado:** apenas 2 tiers — **💜 Apoiador R$ 9,99** e **👑 Lendário R$ 14,90** (30 dias). O antigo **⭐ VIP** foi removido do código e do servidor; o Lendário absorveu os benefícios do VIP (sala de voz própria) + `!live` 6h.

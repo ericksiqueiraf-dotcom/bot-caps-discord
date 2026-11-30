@@ -99,6 +99,13 @@
       "dias": 30
     }
   },
+  "site": {
+    "name": "CAPS ARENA",
+    "tagline": "Custom 5x5 todo dia",
+    "inviteUrl": "",
+    "logoImage": "IMAGENS/Logo dourado CAPS ARENA LOL SEM FUNDO.png",
+    "heroImage": "IMAGENS/banner caps arena.png"
+  },
   "social": {
     "divulgacaoChannelId": "",
     "horas": [8],
