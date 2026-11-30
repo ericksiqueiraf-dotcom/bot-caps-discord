@@ -148,8 +148,10 @@ async function handleVictoryCommandFlow({
   for (const w of victoryResult.winners || []) {
     if (Number(w.firstWinBonus) > 0) extras.push(`🌅 <@${w.discordId}>: primeira vitória do dia (+${w.firstWinBonus} PDL)!`);
   }
-  for (const p of victoryResult.payouts || []) {
-    extras.push(`🎯 <@${p.discordId}> ganhou o bolão (+${p.valor} pontos)!`);
+  for (const p of victoryResult.palpiteResultados || []) {
+    extras.push(p.acertou
+      ? `🎯 <@${p.discordId}> acertou o palpite: **+10 pontos líquidos**!`
+      : `🎯 <@${p.discordId}> errou o palpite: **−10 pontos**.`);
   }
   for (const w of victoryResult.winners || []) {
     if (Number(w.duelBonus) > 0) extras.push(`⚔️ <@${w.discordId}> venceu o duelo (+${w.duelBonus} PDL)!`);

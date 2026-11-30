@@ -150,40 +150,40 @@ async function registerVictory({
       });
     }
 
-    // Bolão: quem apostou no time vencedor divide o bolo proporcionalmente.
-    // (A aposta foi debitada na hora do !palpite; aqui só credita os ganhadores.)
+    // Palpite fixo: os 10 pontos foram debitados na hora da aposta.
+    // Acerto recebe 20 de volta (+10 líquido); erro fica com -10 líquido.
     const payouts = [];
+    const palpiteResultados = [];
     const palpites = currentEntry.palpites || {};
     const bettorIds = Object.keys(palpites);
     const allMatchPlayers = [...winningPlayers, ...losingPlayers];
-    if (bettorIds.length > 0) {
-      const pool = bettorIds.reduce((s, id) => s + Number(palpites[id]?.pontos || 0), 0);
-      const winPool = bettorIds
-        .filter((id) => String(palpites[id]?.time) === String(winningTeam))
-        .reduce((s, id) => s + Number(palpites[id]?.pontos || 0), 0);
-      if (pool > 0 && winPool > 0) {
-        for (const id of bettorIds) {
-          if (String(palpites[id]?.time) !== String(winningTeam)) continue;
-          const credit = Math.floor(Number(palpites[id].pontos) * pool / winPool);
-          if (credit <= 0) continue;
-          const matchPlayer = allMatchPlayers.find((p) => String(p.discordId) === String(id));
-          const bStored = getStoredPlayerStats(statsData, matchPlayer || { discordId: id });
-          if (!bStored) continue;
-          // Spectators can place bets too. Resolve their saved account before
-          // upserting the payout so their PUUID key and existing history stay intact.
-          const bPlayer = matchPlayer || {
-            discordId: String(id),
-            nickname: bStored.registeredNickname || bStored.nickname || String(id),
-            puuid: bStored.puuid || null
-          };
-          const bModes = getModeStats(bStored, match.mode, match.format);
-          const bKey = getStatsBucketKey(match.mode, match.format);
-          upsertPlayerStats(statsData, bPlayer, {
-            modes: { ...normalizePlayerModes(bStored), [bKey]: { ...bModes, internalRating: Number(bModes.internalRating || 0) + credit } }
-          });
-          payouts.push({ discordId: id, valor: credit });
-        }
+    for (const id of bettorIds) {
+      const stake = Math.max(0, Math.floor(Number(palpites[id]?.pontos || 10)));
+      if (stake <= 0) continue;
+      const acertou = String(palpites[id]?.time) === String(winningTeam);
+      const matchPlayer = allMatchPlayers.find((p) => String(p.discordId) === String(id));
+      const bStored = getStoredPlayerStats(statsData, matchPlayer || { discordId: id });
+      if (!bStored) continue;
+      // Spectators can place bets too. Resolve their saved account before
+      // changing the balance so their PUUID key and existing history stay intact.
+      const bPlayer = matchPlayer || {
+        discordId: String(id),
+        nickname: bStored.registeredNickname || bStored.nickname || String(id),
+        puuid: bStored.puuid || null
+      };
+      const bModes = getModeStats(bStored, match.mode, match.format);
+      const bKey = getStatsBucketKey(match.mode, match.format);
+      // The stake was already debited when placed. Credit stake + 10 on a win
+      // (net +10); reconcile legacy non-10 stakes to exactly -10 on a loss.
+      const balanceAdjustment = acertou ? stake + 10 : stake - 10;
+      if (balanceAdjustment !== 0) {
+        upsertPlayerStats(statsData, bPlayer, {
+          modes: { ...normalizePlayerModes(bStored), [bKey]: { ...bModes, internalRating: Number(bModes.internalRating || 0) + balanceAdjustment } }
+        });
       }
+      const result = { discordId: id, acertou, variacao: acertou ? 10 : -10 };
+      palpiteResultados.push(result);
+      if (acertou) payouts.push({ ...result, valor: 10 });
     }
 
     await savePlayerStats(statsData);
@@ -202,6 +202,7 @@ async function registerVictory({
       mmrWeight,
       pdlMultiplier,
       payouts,
+      palpiteResultados,
       avgWinnerOppMmr,
       avgLoserOppMmr
     };

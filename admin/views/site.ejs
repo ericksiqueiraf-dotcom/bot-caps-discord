@@ -254,7 +254,7 @@
                 <div class="palpite-head">
                   <span class="palpite-titulo">🎯 Palpites da Arena</span>
                   <% if (live.stake) { %>
-                    <span class="palpite-stake">cada palpite vale <b><%= live.stake %> pts</b> <small>(valor fixo por customs)</small></span>
+                    <span class="palpite-stake">aposta fixa de <b><%= live.stake %> pts</b> <small>(acerto: +10 líquidos · erro: −10)</small></span>
                   <% } %>
                 </div>
                 <% if (live.palpites && live.palpites.total > 0) { %>

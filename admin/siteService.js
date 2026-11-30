@@ -902,8 +902,8 @@ async function searchProfile(query) {
 
 // ─── Bolão do site: palpites da partida ao vivo ───
 // Mesmo formato do !palpite: currentMatch.matches[id].palpites[discordId] =
-// { time, pontos, betAt }. A liquidação proporcional do !vitoria (registerVictory)
-// credita automaticamente — o site só precisa debitar na hora e gravar aqui.
+// { time, pontos, betAt }. No !vitoria, acerto rende +10 pontos líquidos e
+// erro custa 10 pontos, igual ao comando do Discord.
 
 const PALPITE_WINDOW_MS = 5 * 60 * 1000;
 

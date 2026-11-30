@@ -146,10 +146,10 @@ function buildSlashCommands() {
           { name: 'Lendário', value: 'lendario' }
         ))
       .addIntegerOption((option) => option.setName('dias').setDescription('Dias (padrão do tier)').setRequired(false).setMinValue(1).setMaxValue(365)),
-    new SlashCommandBuilder().setName('palpite').setDescription('Aposte 10 pontos no vencedor de uma partida ativa.')
+    new SlashCommandBuilder().setName('palpite').setDescription('Acerte: +10 pontos líquidos; erre: -10 pontos.')
       .addIntegerOption((option) => option.setName('time').setDescription('Time vencedor').setRequired(true)
         .addChoices({ name: 'Time 1', value: 1 }, { name: 'Time 2', value: 2 }))
-      .addStringOption((option) => option.setName('sala').setDescription('Sala A, B etc. (necessária se houver várias partidas)').setRequired(false)),
+      .addStringOption((option) => option.setName('sala').setDescription('Sala ativa: A, B, C etc.').setRequired(true)),
     new SlashCommandBuilder().setName('missoes').setDescription('Suas missões da semana.'),
     new SlashCommandBuilder().setName('duelo').setDescription('Desafie alguém para um duelo de PDL.')
       .addStringOption((option) => option.setName('acao').setDescription('O que fazer').setRequired(false)

@@ -4,8 +4,9 @@
 
 - Corrigido o histórico do site para exibir 3 partidas Classic 5x5; backfill da partida encerrada 30/11 às 18:14 (vitória Time 2) recuperado do canal `#historico-partidas` e inserido em `systemMeta.recentVictories` no Atlas + espelho local. As últimas três são 19:58, 19:03 e 18:14.
 - Diagnóstico do palpite: o bot registrou `!palpites 1` às 19:10 local e confirmou aposta de 15 pontos no Time 1. O Time 2 venceu às 19:58, então o palpite foi contado como perdido; o card do site só lista apostas da partida ativa.
-- Conforme solicitado, stake agora será fixa em 10 pontos no `!palpite`, `/palpite` e site; janela de 5 min mantida. Site também recebe grid mais consistente (2 colunas no desktop médio, 3 no largo), navegação rolável em mobile/tablet e nomes truncados para não quebrar cards.
-- Syntax check e compilação EJS passaram; suíte não foi executada. Falta commit/push/deploy do site e restart de `caps-bot` para ativar o stake fixo.
+- `!palpite 1|2 A|B|C`: informa obrigatoriamente time e sala ativa (ex.: `!palpite 1 A`). Aposta fixa de 10 pontos, debitada ao registrar; acerto credita 20 (10 devolvidos + 10 de ganho líquido), erro mantém a perda de 10. O resultado anuncia +10 líquidos ou −10 para cada palpite.
+- `/palpite` e a aposta no site seguem a mesma liquidação; para palpites antigos com valor diferente de 10, o saldo é reconciliado no fechamento para o líquido ficar exatamente +10/−10. Janela de 5 min mantida.
+- Sintaxe dos arquivos validada com `node --check` e template EJS compilado; testes atualizados, não executados. Commit/push solicitado nesta sessão; Render ainda precisa de deploy manual para refletir a cópia do site.
 
 ## Atualização de sessão — 2026-11-30 (painel logado + aviso de temporada)
 
@@ -34,8 +35,8 @@
 
 ## Estado Operacional — 2026-11-30 (bolão no site + palpite por PDL)
 
-- **Bolão no site público (login Discord):** card da partida ao vivo mostra **distribuição dos palpites** (barra azul/vermelho, % e pool), apostadores com avatar e o **valor da aposta**. Login OAuth2 (`GET /login` → `/callback` → cookie assinado HMAC 7 dias, HttpOnly/SameSite=Lax) + `POST /palpite` (única escrita do site): regras idênticas ao `!palpite` — cadastrado, saldo, janela de 5 min, 1 por partida — e grava em `currentMatch.matches[id].palpites[discordId]` no MESMO formato, então a liquidação proporcional do `!vitoria` funciona sem mexer no bot. Escrita sob `withQueueOperationLock('site:palpite')`; rate-limit 5s/usuário; OAuth com `state`.
-- **Regra atual do `!palpite` (atualizada 2026-11-30):** valor fixo de 10 pontos no Discord e no site; sintaxe `!palpite <1|2> [sala]`, slash `/palpite` não recebe valor. Janela 5 min e liquidação proporcional permanecem.
+- **Bolão no site público (login Discord):** card da partida ao vivo mostra **distribuição dos palpites** (barra azul/vermelho, % e pool), apostadores com avatar e valor apostado. Login OAuth2 (`GET /login` → `/callback` → cookie assinado HMAC 7 dias, HttpOnly/SameSite=Lax) + `POST /palpite` (única escrita do site): regras idênticas ao comando — cadastro, saldo, janela de 5 min, 1 por partida — e grava no formato compartilhado `currentMatch.matches[id].palpites[discordId]`. Liquidação comum no `registerVictory`: acertou +10 líquidos, errou −10. Escrita sob `withQueueOperationLock('site:palpite')`; rate-limit 5s/usuário; OAuth com `state`.
+- **Regra atual do `!palpite` (2026-11-30):** sintaxe `!palpite 1|2 A|B|C` (time e sala obrigatórios); valor fixo 10 debitado no registro; acerto credita 20 (retorno dos 10 + ganho líquido de 10), erro não recebe crédito. `/palpite` usa opções de time e sala e a mesma regra. Janela de 5 min.
 - **Render (pendente do dono):** criar app em discord.com/developers → OAuth2 redirects `https://caps-arena-site.onrender.com/callback` + `http://localhost:3040/callback`; adicionar ao Environment `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET` (qualquer string aleatória longa). Sem elas o site funciona, mas sem login/apostas (mostra "Entrar com o Discord" só quando configurado — `site.oauthConfigured`).
 - **Arquivos:** `publicSite.js` (login/callback/logout, sessão HMAC, POST /palpite, rate-limit), `admin/siteService.js` (`buildLivePalpites`, `validateBetRules`, `placeBet`, `getPlayerSaldo`, sessão no view-model, `live.stake`), `admin/views/site.ejs` (nav login, bloco 🎯 no card, JS do bolão), `admin/public/site.css`, `utils/lobbyUtils.js` + `lcl-bot/utils/lobbyUtils.js` (`estimateMatchStake`), `commands/legacyCommands.js` (palpite stake), `index.js` (slash), **novo** `tests/site-bet.test.js` (7 casos), **novo** `IDEIAS SITE.md` (banco de ideias). Suíte **391/394** (3 pré-existentes). Validado: render com bloco de palpites, POST sem auth → 401.
 - **Fluxo do dono para testar de verdade:** logar no site → iniciar uma partida no Discord → apostar pelo site nos primeiros 5 min → registrar `!vitoria` → conferir o crédito proporcional.
@@ -689,3 +690,10 @@ database/                    ← fallback JSON local
 ---
 
 *Memória revisada em 2026-10-23.*
+## Atualização do !palpite — 2026-11-30
+
+- Formato: `!palpite 1|2 A|B|C`; time e sala ativos são obrigatórios.
+- Aposta fixa de 10 pontos debitada ao registrar. Acerto credita 20 (devolução dos 10 + prêmio líquido de 10); erro não recebe crédito e termina com perda líquida de 10. Mensagem de resultado anuncia +10 líquido ou −10.
+- Site usa a mesma liquidação do bot. Stake antiga diferente de 10 é ajustada no fechamento para respeitar o resultado líquido de ±10.
+- Validado com `node --check`; testes atualizados, mas não executados. PM2 `caps-bot` reiniciado e alterações enviadas para `main` e `feat/torneio-onoff`.
+
