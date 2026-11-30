@@ -5,6 +5,13 @@
 
 ---
 
+## Estado Operacional — 2026-11-29
+
+- **Referência estudada:** `fenixsupremacy.com.br` (inhouse de LoL) — landing pública com hero cinematográfico, letreiro de fatos, partida ao vivo, 4 contadores, pódio + tabela de ranking, meta de campeões, últimas partidas com MVP e "como funciona". Ficha de partida em `/liga/partida/<id>` com bans/picks, MVP com votos, tabela de stats e links op.gg.
+- **Análise e plano de adaptação:** `docs/ANALISE_FENIX_SUPREMACY.md` (seções, posicionamento, paleta, fontes, modelo de dados e mapa de encaixe com o CAPS).
+- **Diagnóstico de encaixe:** o bot já tem partida ao vivo, ranking (classic/tiers/infernal/duelo/tt3x3), V-D/WR/pontos, MVP, elo e histórico. **Não tem** pick/ban, stats de K/D/A, duo nem app desktop — por isso "Meta de campeões" e o draft ficam para fase 2 (ou viram "destaques": TOP 1 INFERNAL, streak, TOP Voz, TOP Convites).
+- **Decisão pendente do dono:** entregar como página pública no painel (Express/EJS, recomendado), como embeds/painéis no Discord, ou os dois. Nada de código de produção foi alterado nesta sessão.
+
 ## Estado Operacional — 2026-11-27
 
 - **Clube VIP unificado:** apenas 2 tiers — **💜 Apoiador R$ 9,99** e **👑 Lendário R$ 14,90** (30 dias). O antigo **⭐ VIP** foi removido do código e do servidor; o Lendário absorveu os benefícios do VIP (sala de voz própria) + `!live` 6h.
