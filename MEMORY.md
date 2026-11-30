@@ -1,5 +1,11 @@
 # MEMORY — BOT CAPS DISCORD
 
+## Atualização de sessão — 2026-11-30 (histórico apagava partidas repetidas da sala)
+
+- Causa confirmada de “Últimas partidas” pular jogos recentes: o histórico filtrava entradas anteriores com o mesmo `matchId`, mas esse ID identifica a sala reutilizável (ex.: `classic-5x5-a`), não uma partida única. Os logs de `#histórico` confirmam seis partidas Classic 5x5 em 30/11, enquanto `recentVictories` conservava apenas a última da sala A e uma antiga da sala B.
+- Removida a deduplicação por `matchId`; cada vitória finalizada passa a ocupar uma posição no histórico curto (máximo 5). A atualização de stats da Riot é independente e não impedia registrar resultado.
+- Os resultados anteriores continuam nos logs do Discord; não foram reconstituídos no banco pelo código. Se solicitado, dá para repor os cards com base nos logs.
+
 ## Atualização de sessão — 2026-11-30 (botão voltar ao topo do site)
 
 - Adicionado botão flutuante acessível “Voltar ao topo” ao site público; aparece após 420px de rolagem, usa rolagem suave e respeita preferência de movimento reduzido. Ajustado para telas móveis e áreas seguras do dispositivo.

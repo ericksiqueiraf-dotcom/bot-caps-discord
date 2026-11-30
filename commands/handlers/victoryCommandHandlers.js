@@ -174,9 +174,10 @@ async function handleVictoryCommandFlow({
     finishedAt,
     ...finishedTeams
   };
-  // Historico curto das ultimas partidas finalizadas (p/ !rematch <letra>).
-  // O recentVictory (ultima) e mantido como antes para o anti-duplo do !vitoria.
-  const recentVictories = [finishedEntry, ...((systemMeta.recentVictories || []).filter((e) => e && e.matchId !== matchId))].slice(0, 5);
+  // Historico curto das ultimas partidas finalizadas (p/ site e !rematch <letra>).
+  // matchId identifica a sala/lobby e se repete em partidas futuras; não deduplicar por ele.
+  // Cada finalização é um evento distinto e deve permanecer no histórico.
+  const recentVictories = [finishedEntry, ...(Array.isArray(systemMeta.recentVictories) ? systemMeta.recentVictories : [])].slice(0, 5);
   // O matchId e o ID do lobby (ex: classic-5x5-a) e se repete a cada jogo da mesma sala.
   // Sem limpar aqui, a roleta do jogo anterior bloquearia para sempre ("ja foi roletada").
   // Nova partida finalizada = roleta liberada de novo p/ esse matchId.
