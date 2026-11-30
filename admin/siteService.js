@@ -408,7 +408,8 @@ function discordAvatarFromUser(user) {
 
 async function fetchDiscordUser(discordId, token) {
   const res = await fetch(`https://discord.com/api/v10/users/${discordId}`, {
-    headers: { Authorization: `Bot ${token}` }
+    headers: { Authorization: `Bot ${token}` },
+    signal: AbortSignal.timeout(10000)
   });
   if (!res.ok) return null;
   const user = await res.json().catch(() => null);
@@ -478,8 +479,8 @@ async function buildSupporters() {
   try {
     const headers = { Authorization: `Bot ${token}` };
     const [rolesRes, membersRes] = await Promise.all([
-      fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, { headers }),
-      fetch(`https://discord.com/api/v10/guilds/${guildId}/members?limit=1000`, { headers })
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, { headers, signal: AbortSignal.timeout(10000) }),
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/members?limit=1000`, { headers, signal: AbortSignal.timeout(10000) })
     ]);
     if (!rolesRes.ok) throw new Error(`roles HTTP ${rolesRes.status}`);
     if (!membersRes.ok) throw new Error(`members HTTP ${membersRes.status}`);
@@ -566,7 +567,7 @@ function buildProfileEntry(player, info = null) {
 // Puro e testável: devolve os perfis que casam com a consulta (melhor primeiro).
 function searchPlayerProfiles(statsData, query, avatarMap = new Map()) {
   const q = String(query || '').trim().toLowerCase().replace(/^@/, '');
-  if (!q) return { query: '', results: [], count: 0 };
+  if (!q) return { query: '', results: [], count: 0, bestPuuid: null };
   const scored = [];
   for (const player of Object.values(statsData.players || {})) {
     const score = scorePlayerAgainstQuery(player, q);
@@ -576,19 +577,95 @@ function searchPlayerProfiles(statsData, query, avatarMap = new Map()) {
     getPureCustomScore(b.player.modes?.classic) - getPureCustomScore(a.player.modes?.classic) ||
     String(getDisplayName(a.player)).localeCompare(String(getDisplayName(b.player)), 'pt-BR'));
   const results = scored.slice(0, 6).map(({ player }) => buildProfileEntry(player, avatarMap.get(String(player.discordId || ''))));
-  return { query: q, results, count: results.length };
+  const bestPuuid = scored.length ? String(scored[0].player.puuid || '') : null;
+  return { query: q, results, count: results.length, bestPuuid };
 }
 
-// Endpoint do site: busca + avatares dos resultados em um passe.
+// ─── Insights da Riot (como no !perfil) para o melhor resultado da busca ───
+let riotClientInstance = null;
+function getRiotClient() {
+  const apiKey = process.env.RIOT_API_KEY;
+  if (!apiKey) return null;
+  if (!riotClientInstance) {
+    const { createRiotService } = require('../services/riotService');
+    const region = require('../config.json').region || undefined;
+    riotClientInstance = createRiotService(apiKey, region);
+  }
+  return riotClientInstance;
+}
+
+function buildOpGgLink(riotTag) {
+  if (!riotTag || !riotTag.includes('#')) return null;
+  const [gameName, tagLine] = riotTag.split('#');
+  if (!gameName || !tagLine) return null;
+  return `https://op.gg/lol/summoners/br/${encodeURIComponent(gameName.trim())}-${encodeURIComponent(tagLine.trim())}`;
+}
+
+function serializeRiotInsights(insights, riotTag) {
+  if (!insights || safeNumber(insights.totalGames) === 0) return null;
+  const champ = (c) => c ? { name: String(c.name), games: safeNumber(c.games), winRate: safeNumber(c.winRate) } : null;
+  const solo = insights.rankedSolo || null;
+  return {
+    totalGames: safeNumber(insights.totalGames),
+    wins: safeNumber(insights.wins),
+    losses: safeNumber(insights.losses),
+    winRate: safeNumber(insights.winRate),
+    mainLane: insights.mainLane || null,
+    kda: insights.kda ? {
+      avgKills: String(insights.kda.avgKills ?? ''),
+      avgDeaths: String(insights.kda.avgDeaths ?? ''),
+      avgAssists: String(insights.kda.avgAssists ?? ''),
+      ratio: String(insights.kda.ratio ?? '')
+    } : null,
+    topChampion: champ(insights.topChampion),
+    recentChampion: champ(insights.recentChampion),
+    champions: (Array.isArray(insights.champions) ? insights.champions : []).map(champ).filter(Boolean),
+    topMasteries: (Array.isArray(insights.topMasteries) ? insights.topMasteries : [])
+      .map((m) => ({ name: String(m.name), level: safeNumber(m.level), points: safeNumber(m.points) })),
+    rankedSolo: solo ? {
+      tier: String(solo.tier || ''),
+      rank: String(solo.rank || ''),
+      leaguePoints: safeNumber(solo.leaguePoints),
+      wins: safeNumber(solo.wins),
+      losses: safeNumber(solo.losses)
+    } : null,
+    styleText: insights.styleText || null,
+    attentionText: insights.attentionText || null,
+    opgg: buildOpGgLink(riotTag)
+  };
+}
+
+// Teto de tempo para promises que podem pendurar (DNS SRV do provedor é instável).
+function comTimeout(promise, ms, mensagem = 'timeout') {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(mensagem)), ms))
+  ]);
+}
+
+// Endpoint do site: busca + avatares + insights da Riot (do melhor resultado) em um passe.
 async function searchProfile(query) {
   await ensureDataFiles();
-  const statsData = await loadPlayerStats();
+  const statsData = await comTimeout(loadPlayerStats(), 20000, 'banco_indisponivel');
   const matches = searchPlayerProfiles(statsData, query, new Map());
   const avatarMap = await getAvatarMap(matches.results.map((entry) => entry.discordId));
   for (const entry of matches.results) {
     const info = avatarMap.get(String(entry.discordId || ''));
     if (info?.url) entry.avatarUrl = info.url;
     if (info?.username && !entry.discordUsername) entry.discordUsername = info.username;
+  }
+
+  const riot = getRiotClient();
+  const best = matches.results[0];
+  if (best && matches.bestPuuid && riot) {
+    try {
+      const insights = await Promise.race([
+        riot.getMatchInsights(matches.bestPuuid),
+        new Promise((resolve) => setTimeout(() => resolve(null), 25000))
+      ]);
+      const serialized = serializeRiotInsights(insights, best.riotTag);
+      if (serialized) best.riot = serialized;
+    } catch { /* sem insights da Riot, segue com os dados CAPS */ }
   }
   return matches;
 }
@@ -601,5 +678,8 @@ module.exports = {
   compareInfernalAchievements,
   searchPlayerProfiles,
   searchProfile,
-  buildProfileEntry
+  buildProfileEntry,
+  serializeRiotInsights,
+  buildOpGgLink,
+  comTimeout
 };

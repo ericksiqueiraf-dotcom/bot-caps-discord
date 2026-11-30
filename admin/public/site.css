@@ -761,6 +761,30 @@ code {
   .perfil-stats { grid-template-columns: repeat(8, 1fr); }
 }
 
+/* ── Insights da Riot no cartão de perfil ────────────────────── */
+.perfil-riot {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid rgba(233, 196, 106, 0.22);
+  border-radius: 14px;
+  background: rgba(233, 196, 106, 0.05);
+}
+.perfil-riot-titulo { margin: 0 0 10px; font-family: var(--font-title); font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-2); }
+.perfil-riot-lista { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.perfil-riot-lista li { font-size: 13px; color: rgba(255, 255, 255, 0.8); line-height: 1.5; }
+.perfil-riot-lista b { color: rgba(255, 255, 255, 0.92); }
+.perfil-riot-alerta {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 77, 94, 0.1);
+  border: 1px solid rgba(255, 77, 94, 0.3);
+  color: #ffb3ba;
+  font-size: 12.5px;
+}
+.perfil-riot .btn { margin-top: 14px; }
+
+
 
 @media (min-width: 640px) {
   .clube-grid { grid-template-columns: repeat(2, 1fr); }

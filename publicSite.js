@@ -5,7 +5,13 @@ require('dotenv').config();
 
 const path = require('path');
 const express = require('express');
-const { getSiteViewModel, searchProfile } = require('./admin/siteService');
+const { getSiteViewModel, searchProfile, comTimeout } = require('./admin/siteService');
+
+const LIMITE_MS = 45000;
+
+function respostaLenta(res) {
+  res.status(503).type('text/plain').send('O banco esta lento para responder agora. Tente novamente em instantes.');
+}
 
 const app = express();
 const PORT = Number(process.env.PORT || process.env.SITE_PORT || 3040);
@@ -36,10 +42,11 @@ app.get('/health', (req, res) => res.status(200).json({ ok: true }));
 
 app.get('/', async (req, res, next) => {
   try {
-    const viewModel = await getSiteViewModel({ panelUrl: '' });
+    const viewModel = await comTimeout(getSiteViewModel({ panelUrl: '' }), LIMITE_MS, 'timeout_pagina');
     res.setHeader('Cache-Control', 'no-cache');
     res.render('site', viewModel);
   } catch (error) {
+    if (error.message === 'timeout_pagina') return respostaLenta(res);
     next(error);
   }
 });
@@ -50,12 +57,13 @@ app.get('/site', (req, res) => res.redirect('/'));
 // Busca de perfil (somente leitura) usada pela barrinha de pesquisa.
 app.get('/perfil', async (req, res) => {
   try {
-    const result = await searchProfile(String(req.query.q || ''));
+    const result = await comTimeout(searchProfile(String(req.query.q || '')), LIMITE_MS, 'timeout_busca');
     res.setHeader('Cache-Control', 'no-cache');
     res.json({ ok: true, ...result });
   } catch (error) {
-    console.error('[SITE] erro ao buscar perfil:', error);
-    res.status(500).json({ ok: false, error: 'erro_ao_buscar' });
+    console.error('[SITE] erro ao buscar perfil:', error.message);
+    if (error.message === 'timeout_busca' || error.message === 'banco_indisponivel') return respostaLenta(res);
+    res.status(500).json({ ok: false, error: error.message || 'erro_ao_buscar' });
   }
 });
 

@@ -539,6 +539,43 @@
           return '<span class="avatar ' + cls + '" style="--hue: ' + p.hue + '">' + esc(p.initials) + '</span>';
         }
 
+        function riotHtml(r) {
+          var linhas = [];
+          linhas.push('<b>🔁 Últimas ' + r.totalGames + ' partidas (Riot):</b> ' + r.winRate + '% (' + r.wins + 'V / ' + r.losses + 'D)');
+          if (r.mainLane) linhas.push('<b>🛣️ Rota principal:</b> ' + esc(r.mainLane));
+          if (r.kda && r.kda.ratio) {
+            linhas.push('<b>📈 KDA médio:</b> ' + esc(r.kda.ratio) + ' (' + esc(r.kda.avgKills) + '/' + esc(r.kda.avgDeaths) + '/' + esc(r.kda.avgAssists) + ' por jogo)');
+          }
+          if (r.champions && r.champions.length) {
+            var campeoes = r.champions.map(function (c) { return esc(c.name) + ' (' + c.winRate + '% em ' + c.games + ')'; }).join(' · ');
+            linhas.push('<b>🏆 Campeões mais jogados:</b> ' + campeoes);
+          }
+          if (r.recentChampion) {
+            linhas.push('<b>🗓️ Nos últimos 7 dias:</b> ' + esc(r.recentChampion.name) + ' — ' + r.recentChampion.winRate + '% em ' + r.recentChampion.games + ' partida(s)');
+          }
+          if (r.topMasteries && r.topMasteries.length) {
+            var maestrias = r.topMasteries.map(function (m) { return esc(m.name) + ' (Nv ' + m.level + ' · ' + m.points.toLocaleString('pt-BR') + ' pts)'; }).join(', ');
+            linhas.push('<b>🎖️ Maestria:</b> ' + maestrias);
+          }
+          if (r.rankedSolo) {
+            linhas.push('<b>📊 Ranqueado Solo/Duo:</b> ' + esc(r.rankedSolo.tier) + ' ' + esc(r.rankedSolo.rank) + ' · ' + r.rankedSolo.leaguePoints + ' LP (' + r.rankedSolo.wins + 'V/' + r.rankedSolo.losses + 'D)');
+          }
+          if (r.styleText) linhas.push('<b>⚔️ Estilo:</b> ' + esc(r.styleText));
+          var html = '<div class="perfil-riot">';
+          html += '<p class="perfil-riot-titulo">🧭 Inteligência de adversário — dados da Riot</p>';
+          html += '<ul class="perfil-riot-lista">';
+          linhas.forEach(function (linha) { html += '<li>' + linha + '</li>'; });
+          html += '</ul>';
+          if (r.attentionText) {
+            html += '<p class="perfil-riot-alerta">⚠️ ' + esc(r.attentionText) + '</p>';
+          }
+          if (r.opgg) {
+            html += '<a class="btn btn-ghost btn-sm" href="' + esc(r.opgg) + '" target="_blank" rel="noreferrer">Ver no OP.GG ↗</a>';
+          }
+          html += '</div>';
+          return html;
+        }
+
         function cardPerfil(p) {
           var discordLinha = p.linked
             ? '<span class="perfil-vinculado">✔ Vinculado ao Discord' + (p.discordUsername ? ' — <b>@' + esc(p.discordUsername) + '</b>' : '') + '</span>'
@@ -568,6 +605,7 @@
                 '<span><b>' + p.winStreak + 'V</b><small>Sequência</small></span>' +
                 '<span><b>' + esc(p.registeredLabel || '—') + '</b><small>Cadastrado</small></span>' +
               '</div>' +
+              (p.riot ? riotHtml(p.riot) : '') +
             '</article>'
           );
         }

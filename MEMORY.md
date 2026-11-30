@@ -5,6 +5,14 @@
 
 ---
 
+## Estado Operacional — 2026-11-30 (insights da Riot na busca)
+
+- **Cartão de perfil agora traz a inteligência do `!perfil` (dados da Riot):** as últimas 10 partidas (V-D/WR), rota principal, KDA médio, **campeões mais jogados** (novo campo `champions` no `buildInsightsFromMatches`, top 5 com WR e nº de jogos), campeão dos últimos 7 dias, maestrias (Nv/pts), ranqueado Solo/Duo (tier/LP/V-D), estilo, **⚠️ ponto de atenção** (banir/roubar campeão identificado) e botão para o **OP.GG**. Enriquece só o MELHOR resultado da busca (cache de 30min do `riotService`; `Promise.race` 25s de teto). Puuid não vaza para o cliente (`serializeRiotInsights` só campos públicos).
+- **Requisito no Render:** `RIOT_API_KEY` (do `.env`) precisa ser adicionada ao Environment do serviço — sem ela o cartão mostra só os dados CAPS (não quebra). **Chaves da Riot dev expiram** — se os insights sumirem, renovar a chave no `.env` e no Render.
+- **Timeouts blindados no app público:** `comTimeout` (Promise.race) — `/perfil` e `/` com teto rígido de 45s (→ 503 "banco lento"), `loadPlayerStats` 20s, fetch do Discord 10s (AbortSignal), Riot 25s. Motivo: o **primeiro request de cada processo novo** pode pendurar >90s no DNS SRV da brisanet (Mongo Atlas) — no Render isso não ocorre, mas o teto garante resposta sempre.
+- **⚠️ Lição de depuração:** node zumbis de testes anteriores seguravam a porta 3040 com código velho (no Windows vários processos escutam a mesma porta e o kernel entrega ao mais antigo) — "novo deploy não pega". Diagnóstico: `Get-NetTCPConnection -LocalPort 3040 -State Listen`. Sempre matar os listeners (`Stop-Process`) antes de testar.
+- **Arquivos:** `services/riotService.js` (+`champions`), `admin/siteService.js` (+`getRiotClient`/`serializeRiotInsights`/`buildOpGgLink`/`comTimeout`, `bestPuuid` na busca), `publicSite.js` (teto no `/` e `/perfil`, 503 amigável), `admin/views/site.ejs` (bloco 🧭 no cartão), `admin/public/site.css`, `tests/site-search.test.js` (+2 casos = 9). Suíte **377/380** (só as 3 pré-existentes). Validado: `BuGoN#BuGaO` → 10 partidas, lane Bot, campeões Briar/Tristana/MF/Ashe/Kassadin, SILVER I 86LP, busca em 3-5s.
+
 ## Estado Operacional — 2026-11-30 (busca de perfil)
 
 - **Barrinha de busca de perfil no site:** seção "🔎 Buscar jogador" (nav "Buscar") pesquisa por `Nick#TAG` (funciona só com o nick) e mostra o cartão do perfil vinculado ao Discord — como o `!perfil`. Endpoint **`GET /perfil?q=`** (JSON, somente leitura) no `publicSite.js`; render client-side em JS puro com escape de HTML. Pontuação da busca (`scorePlayerAgainstQuery`): 4 = Nick#TAG exato, 3 = nick exato, 2 = prefixo, 1 = contém; desempate pelos pontos puros do Classic; máx. 6 resultados. Cartão: avatar do Discord + @username (cache 6h), pontos, winrate, V-D, jogos, MVPs, INFERNAL, sequência, elo LoL (tier/rank/LP), data de cadastro.

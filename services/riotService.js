@@ -211,6 +211,8 @@ function buildInsightsFromMatches(matches, puuid, championCatalog) {
     mainLane,
     topChampion: topChampAllTime,
     recentChampion,
+    // Lista dos campeões mais jogados nas últimas partidas analisadas.
+    champions: championsAllTime.slice(0, 5).map((item) => summarizeChampionStats(item.entry, item.games)),
     styleText,
     attentionText,
     kda: { avgKills, avgDeaths, avgAssists, ratio: kdaRatio },

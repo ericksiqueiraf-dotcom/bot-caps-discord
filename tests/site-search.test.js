@@ -79,3 +79,45 @@ test('perfil: info do Discord entra como avatar e username', () => {
   assert.equal(entry.discordUsername, 'faker');
   assert.equal(entry.linked, true);
 });
+
+test('busca: bestPuuid vem do melhor resultado', () => {
+  const players = {
+    a: mkPlayer({ nick: 'One#br1', discordId: '1' }),
+    b: mkPlayer({ nick: 'One Two#br1', discordId: '2' })
+  };
+  players.a.puuid = 'puuid-a';
+  players.b.puuid = 'puuid-b';
+  const r = searchPlayerProfiles({ players }, 'one');
+  assert.equal(r.bestPuuid, 'puuid-a'); // "One#br1" (nick exato) vence o prefixo
+  assert.equal(r.results[0].puuid, undefined); // puuid não vaza para o cliente
+});
+
+test('serialização dos insights da Riot: campos públicos, sem puuid e op.gg', () => {
+  const { serializeRiotInsights, buildOpGgLink } = require('../admin/siteService');
+  const serial = serializeRiotInsights({
+    totalGames: 10, wins: 6, losses: 4, winRate: 60,
+    mainLane: 'TOP',
+    kda: { avgKills: '5.2', avgDeaths: '3.1', avgAssists: '6.0', ratio: '3.6' },
+    topChampion: { name: 'Sett', games: 4, winRate: 75 },
+    recentChampion: { name: 'Sett', games: 2, winRate: 50 },
+    champions: [{ name: 'Sett', games: 4, winRate: 75 }, { name: 'Darius', games: 2, winRate: 0 }],
+    topMasteries: [{ name: 'Sett', level: 7, points: 123456 }],
+    rankedSolo: { tier: 'SILVER', rank: 'I', leaguePoints: 86, wins: 20, losses: 15 },
+    styleText: 'luta frontal',
+    attentionText: 'identificado com Sett',
+    generatedAt: '2026-11-30T00:00:00.000Z'
+  }, 'BuGoN#BuGaO');
+  assert.equal(serial.totalGames, 10);
+  assert.equal(serial.mainLane, 'TOP');
+  assert.equal(serial.kda.ratio, '3.6');
+  assert.equal(serial.champions.length, 2);
+  assert.equal(serial.topMasteries[0].points, 123456);
+  assert.equal(serial.rankedSolo.leaguePoints, 86);
+  assert.equal(serial.opgg, 'https://op.gg/lol/summoners/br/BuGoN-BuGaO');
+  assert.equal(Object.keys(serial).some((k) => k.toLowerCase().includes('puuid')), false);
+
+  // Sem dados ou sem #TAG: null / link null
+  assert.equal(serializeRiotInsights({ totalGames: 0, wins: 0, losses: 0 }, 'x#y'), null);
+  assert.equal(serializeRiotInsights(null, 'x#y'), null);
+  assert.equal(buildOpGgLink('sem-tag'), null);
+});
