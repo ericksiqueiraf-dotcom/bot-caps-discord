@@ -8,7 +8,8 @@
 
 - App separado e somente leitura: `publicSite.js` no Render (https://caps-arena-site.onrender.com),
   lendo o mesmo MongoDB Atlas do bot. Única escrita: `POST /palpite` (bolão, login Discord).
-- Seções: Temporada (top 3 Classic/Duelos/INFERNAL), Ao vivo (com bolão), Classificação,
+- Seções: Temporada (top 3 Classic/Duelos/INFERNAL), aviso da virada + painel pessoal quando logado,
+  Ao vivo (com bolão), Classificação,
   Rivalidades (Duelos + Top Convites), Destaques, Últimas partidas, Como funciona, Apoie (Clube VIP),
   Buscar perfil (com insights da Riot), auto-refresh 30s.
 - Login Discord (OAuth2) já existe para o bolão — pode ser reaproveitado para qualquer recurso
@@ -16,11 +17,12 @@
 
 ## 🎯 Ideias de engajamento / rankings
 
-- [ ] **Contador da temporada**: "Temporada #N termina em DD/MM" ou dias restantes — urgência
-      para quem quer subir antes do reset. (Precisa definir data de fim: fixar no config
-      `temporadaFim` ou dia 1º de cada mês.)
-- [ ] **"Faltam X para alcançar o 1º"**: logado, mostrar no card do ranking quanto falta de
-      pontos para ultrapassar o líder. (Login já existe.)
+- [x] **Aviso da temporada**: no último dia do mês anuncia que a temporada atual termina e que
+      os pontos serão zerados no dia 1º; no dia 1º mostra o início quando `seasonMeta` confirma o reset.
+- [x] **Painel pessoal**: login Discord mostra colocação, PDL, V-D, WR, streak e MVPs; mostra quantos
+      pontos faltam para passar quem está acima e quantas partidas faltam para entrar no ranking.
+- [x] **Ações do jogador**: abrir perfil completo, ranking e convite para entrar na fila; jogador
+      participante recebe link direto para voto ativo de resultado/MVP no Discord.
 - [ ] **Hall da fama**: página/aba com os campeões de TODAS as temporadas passadas
       (dados em `seasonHistory` + `torneioHistorico`).
 - [ ] **Página do histórico de temporadas**: os arquivos que o bot já guarda ao trocar de temporada,
@@ -73,3 +75,5 @@
 - ✅ 1º colocado com destaque dourado; líderes no letreiro (2026-11-30)
 - ✅ Bolão no site: login Discord, aposta no valor da média de PDL da partida,
       distribuição ao vivo (2026-11-30)
+- ✅ Painel personalizado e ações do jogador após login Discord (2026-11-30)
+- ✅ Aviso dinâmico da virada da temporada mensal (2026-11-30)

@@ -1,5 +1,12 @@
 # MEMORY — BOT CAPS DISCORD
 
+## Atualização de sessão — 2026-11-30 (painel logado + aviso de temporada)
+
+- Site: banner automático no último dia do mês (último dia #N, reset no dia 1º para #N+1) e banner de início quando `seasonMeta.startedAt` confirma a temporada nova. Painel pós-login: posição Classic, pontos, V-D, winrate, streak, MVPs, distância do próximo colocado/partidas para qualificar, link para perfil completo e Discord/fila. Participantes com votação aberta recebem link direto para o voto existente no Discord (resultado/MVP; não duplica votação na web).
+- Corrigida também uma condição antiga do botão de aposta: o template consultava `site.oauthConfigured`, mas o view-model disponibiliza `oauthConfigured` no nível raiz.
+- Arquivos: `admin/siteService.js`, `admin/views/site.ejs`, `admin/public/site.css`, `IDEIAS SITE.md`.
+- Pendente nesta sessão: publicar e conferir a página renderizada; o aviso de temporada depende do reset real atualizar `seasonMeta` no dia 1º.
+
 ## Atualização de sessão — 2026-11-30 (histórico apagava partidas repetidas da sala)
 
 - Causa confirmada de “Últimas partidas” pular jogos recentes: o histórico filtrava entradas anteriores com o mesmo `matchId`, mas esse ID identifica a sala reutilizável (ex.: `classic-5x5-a`), não uma partida única. Os logs de `#histórico` confirmam seis partidas Classic 5x5 em 30/11, enquanto `recentVictories` conservava apenas a última da sala A e uma antiga da sala B.

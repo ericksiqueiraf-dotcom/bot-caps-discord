@@ -43,6 +43,7 @@
           <a href="#como-funciona">Como funciona</a>
           <a href="#apoie">Apoie</a>
           <a href="#buscar">Buscar</a>
+          <% if (session.logged) { %><a href="#meu-painel">Meu painel</a><% } %>
         </div>
         <% if (session.logged) { %>
           <a class="nav-user" href="/logout" title="Sair do bolão">
@@ -102,6 +103,52 @@
           </div>
         </div>
       </div>
+
+      <% if (season.announcement) { %>
+        <section class="season-alert <%= season.announcement.kind === 'season-started' ? 'is-started' : '' %>" aria-live="polite">
+          <div class="season-alert-icon" aria-hidden="true"><%= season.announcement.kind === 'season-started' ? '🚀' : '⏳' %></div>
+          <div class="season-alert-copy">
+            <h2><%= season.announcement.title %></h2>
+            <p><%= season.announcement.message %></p>
+          </div>
+          <div class="season-alert-actions">
+            <a class="btn btn-primary btn-sm" href="#classificacao">Ver ranking</a>
+            <% if (site.inviteUrl) { %><a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Jogar no Discord</a><% } %>
+          </div>
+        </section>
+      <% } %>
+
+      <% if (session.logged) { %>
+        <section id="meu-painel" class="player-dashboard wrap">
+          <div class="player-dashboard-head">
+            <div>
+              <span class="section-eyebrow"><span>👋</span> Área do jogador</span>
+              <h2>Olá, <%= session.profile ? session.profile.nickname : session.username %>!</h2>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="/logout">Sair</a>
+          </div>
+          <% if (session.profile) { %>
+            <div class="player-dashboard-grid">
+              <div class="player-stat"><small>Temporada #<%= season.number %></small><b><%= session.profile.position ? '#' + session.profile.position : '—' %></b><span><%= session.profile.position ? 'posição Classic' : session.profile.gamesToRank + ' partida(s) para entrar no ranking' %></span></div>
+              <div class="player-stat"><small>Pontos Classic</small><b><%= session.profile.points %></b><span><%= session.profile.wins %>V · <%= session.profile.losses %>D · <%= session.profile.winRate %>% de vitórias</span></div>
+              <div class="player-stat"><small>Sequência atual</small><b><%= session.profile.winStreak %>V</b><span><%= session.profile.mvpCount %> MVP(s) na carreira</span></div>
+              <% if (session.profile.nextName) { %>
+                <div class="player-progress"><small>Próximo no ranking: <b><%= session.profile.nextName %></b></small><b>Faltam <%= session.profile.pointsToNext %> pts</b><div class="player-progress-track"><span style="width:<%= Math.min(100, Math.max(4, Math.round((session.profile.points / Math.max(1, session.profile.points + session.profile.pointsToNext)) * 100))) %>%"></span></div></div>
+              <% } %>
+            </div>
+            <div class="player-dashboard-actions">
+              <a class="btn btn-primary btn-sm" id="meu-perfil-link" href="#buscar" data-query="<%= session.profile.nickname %>">Ver meu perfil completo</a>
+              <a class="btn btn-ghost btn-sm" href="#classificacao">Acompanhar ranking</a>
+              <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Entrar na fila pelo Discord</a><% } %>
+              <% if (session.resultVote && !session.resultVote.voted) { %><a class="btn btn-ghost btn-sm" href="<%= session.resultVote.url %>" target="_blank" rel="noreferrer">🗳️ Votar no resultado pelo Discord</a><% } else if (session.resultVote && session.resultVote.voted) { %><span class="player-action-done">✅ Você já votou no resultado</span><% } %>
+              <% if (session.mvpVoteUrl) { %><a class="btn btn-ghost btn-sm" href="<%= session.mvpVoteUrl %>" target="_blank" rel="noreferrer">⭐ Votar no MVP pelo Discord</a><% } %>
+            </div>
+          <% } else { %>
+            <p class="player-dashboard-unlinked">Seu Discord ainda não está vinculado a um cadastro da Arena. Entre no servidor e use <code>!cadastrar Nick#TAG</code> para liberar seu painel, ranking e palpites.</p>
+            <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Fazer meu cadastro</a><% } %>
+          <% } %>
+        </section>
+      <% } %>
 
       <section class="temporada">
         <div class="wrap">
@@ -243,7 +290,7 @@
                     </div>
                   <% } %>
                   <p class="palpite-msg" id="palpite-msg"></p>
-                <% } else if (site.oauthConfigured) { %>
+                <% } else if (oauthConfigured) { %>
                   <a class="btn btn-discord btn-sm" href="/login">Entrar com o Discord para apostar</a>
                 <% } %>
               </div>
@@ -801,6 +848,13 @@
               alvo.innerHTML = '<p class="perfil-vazio">Não consegui buscar agora. Tente de novo em instantes.</p>';
             });
         });
+        var meuPerfilLink = document.getElementById('meu-perfil-link');
+        if (meuPerfilLink) {
+          meuPerfilLink.addEventListener('click', function () {
+            input.value = meuPerfilLink.getAttribute('data-query') || '';
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+          });
+        }
       })();
     </script>
     <script>

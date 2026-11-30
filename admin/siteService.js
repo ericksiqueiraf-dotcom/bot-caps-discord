@@ -162,6 +162,72 @@ function buildRanking(statsData, seasonMeta) {
   };
 }
 
+function buildSeasonAnnouncement(seasonMeta, now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(now).map((part) => [part.type, part.value]));
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const currentSeason = safeNumber(seasonMeta?.currentSeason, 1);
+  if (seasonMeta?.phase !== 'official') return null;
+
+  if (day === lastDay) {
+    const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
+    const tomorrowLabel = new Intl.DateTimeFormat('pt-BR', {
+      day: 'numeric', month: 'long', timeZone: 'UTC'
+    }).format(tomorrow);
+    return {
+      kind: 'season-ending',
+      title: `Último dia da Temporada #${currentSeason}!`,
+      message: `Amanhã, ${tomorrowLabel}, começa a Temporada #${currentSeason + 1} e as pontuações serão zeradas. Jogue hoje para tentar fechar no topo.`
+    };
+  }
+
+  if (day === 1 && seasonMeta?.startedAt) {
+    const startParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit'
+    }).formatToParts(new Date(seasonMeta.startedAt)).map((part) => [part.type, part.value]));
+    if (Number(startParts.year) === year && Number(startParts.month) === month) {
+      return {
+        kind: 'season-started',
+        title: `Temporada #${currentSeason} começou!`,
+        message: 'A classificação foi zerada. Monte sua sequência e dispute o topo desde o primeiro dia.'
+      };
+    }
+  }
+
+  return null;
+}
+
+function buildPersonalDashboard(statsData, seasonMeta, discordId, stored) {
+  if (!stored || !(stored.registeredNickname || stored.nickname)) return null;
+  const modeStats = getModeStats(stored, QUEUE_MODES.CLASSIC);
+  const wins = safeNumber(modeStats.customWins);
+  const losses = safeNumber(modeStats.customLosses);
+  const totalGames = wins + losses;
+  const ranked = getRankedPlayersByMode(statsData, QUEUE_MODES.CLASSIC, null, seasonMeta);
+  const position = ranked.findIndex((player) => String(player.discordId) === String(discordId));
+  const nextPlayer = position > 0 ? ranked[position - 1] : null;
+  const points = getPureCustomScore(modeStats);
+  const minGames = seasonMeta?.phase === 'official' ? 10 : 5;
+  return {
+    nickname: getShortName(getDisplayName(stored)),
+    points,
+    wins,
+    losses,
+    totalGames,
+    winRate: totalGames ? Math.round((wins / totalGames) * 100) : 0,
+    winStreak: safeNumber(modeStats.winStreak),
+    mvpCount: safeNumber(stored.mvpCount),
+    position: position >= 0 ? position + 1 : null,
+    nextName: nextPlayer ? getShortName(getDisplayName(nextPlayer)) : '',
+    pointsToNext: nextPlayer ? Math.max(0, safeNumber(nextPlayer.customScore) - points + 1) : 0,
+    gamesToRank: position < 0 ? Math.max(0, minGames - totalGames) : 0
+  };
+}
+
 function buildCounters(statsData, systemMeta, rankingTotal) {
   const players = Object.values(statsData.players || {});
   const mvpTotal = players.reduce((sum, player) => sum + safeNumber(player.mvpCount), 0);
@@ -478,17 +544,38 @@ async function getSiteViewModel(options = {}) {
 
   // Sessão do site (login Discord) + saldo do jogador logado.
   let session = { logged: false, username: '', avatarUrl: '', saldo: null };
+  const guildId = String(siteConfig.guildId || '');
   const sessaoId = String(options.session?.id || '');
   if (/^\d{15,21}$/.test(sessaoId)) {
-    const { saldo } = getPlayerSaldo(statsData, sessaoId);
+    const { saldo, registered, stored } = getPlayerSaldo(statsData, sessaoId);
     const ownAvatar = avatarMap.get(sessaoId);
+    const activeEntry = live ? currentMatchData.matches?.[live.matchId] : null;
+    const isActiveParticipant = Boolean(activeEntry?.match && [
+      ...ensureArray(activeEntry.match.teamOne), ...ensureArray(activeEntry.match.teamTwo)
+    ].some((player) => String(player.discordId) === sessaoId));
+    const resultPanel = activeEntry?.resultPanel;
+    const mvpSession = Object.values(systemMeta.pendingMvpVotes || {}).find((vote) =>
+      vote && !vote.closed && Number(vote.expiresAt) > Date.now() &&
+      vote.players?.some((player) => String(player.discordId) === sessaoId) && vote.messageId && vote.channelId
+    );
     session = {
       logged: true,
       id: sessaoId,
       username: String(options.session.username || ''),
       avatarUrl: ownAvatar?.url || options.session.avatarUrl || '',
       saldo,
-      jaApostou: Boolean(live?.palpites?.apostadores?.some((a) => a.discordId === sessaoId))
+      registered,
+      profile: registered ? buildPersonalDashboard(statsData, seasonMeta, sessaoId, stored) : null,
+      jaApostou: Boolean(live?.palpites?.apostadores?.some((a) => a.discordId === sessaoId)),
+      resultVote: isActiveParticipant && resultPanel?.messageId && !resultPanel.closed && Number(resultPanel.expiresAt) > Date.now()
+        ? {
+            url: `https://discord.com/channels/${guildId}/${resultPanel.channelId}/${resultPanel.messageId}`,
+            voted: Boolean(activeEntry.votes?.[sessaoId])
+          }
+        : null,
+      mvpVoteUrl: mvpSession
+        ? `https://discord.com/channels/${mvpSession.guildId || guildId}/${mvpSession.channelId}/${mvpSession.messageId}`
+        : ''
     };
   }
 
@@ -505,7 +592,8 @@ async function getSiteViewModel(options = {}) {
     season: {
       number: safeNumber(seasonMeta.currentSeason),
       phaseLabel: seasonMeta.phase === 'official' ? 'Temporada Oficial' : 'Fase de Testes',
-      startedLabel: formatDate(seasonMeta.startedAt)
+      startedLabel: formatDate(seasonMeta.startedAt),
+      announcement: buildSeasonAnnouncement(seasonMeta)
     },
     ticker: buildTicker({ ranking, counters, recentMatches, seasonMeta, leader: ranking.podium[0] || null, dueloTop, convitesTop }),
     live,

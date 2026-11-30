@@ -964,3 +964,46 @@ code {
   .clube-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* Aviso de virada de temporada e painel pessoal do jogador */
+.season-alert {
+  width: min(1200px, calc(100% - 40px));
+  margin: 24px auto;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid rgba(233, 196, 106, 0.55);
+  border-radius: 16px;
+  background: linear-gradient(100deg, rgba(233, 196, 106, 0.16), rgba(30, 26, 19, 0.94));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+}
+.season-alert.is-started { border-color: rgba(97, 210, 151, 0.48); background: linear-gradient(100deg, rgba(97, 210, 151, 0.14), rgba(20, 30, 26, 0.94)); }
+.season-alert-icon { font-size: 30px; flex: none; }
+.season-alert-copy { flex: 1; min-width: 0; }
+.season-alert-copy h2 { margin: 0 0 4px; font-family: var(--font-title); font-size: 18px; color: var(--gold-2); }
+.season-alert.is-started .season-alert-copy h2 { color: #8be0b2; }
+.season-alert-copy p { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.82); }
+.season-alert-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.player-dashboard { margin-top: 26px; margin-bottom: 32px; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(145deg, var(--panel-2), var(--panel)); }
+.player-dashboard-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.player-dashboard-head h2 { margin: 4px 0 0; font-family: var(--font-title); font-size: 22px; }
+.player-dashboard-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.player-stat, .player-progress { min-width: 0; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.18); display: grid; gap: 4px; }
+.player-stat small, .player-progress small { color: var(--muted); font-size: 11px; }
+.player-stat > b { font-family: var(--font-title); font-size: 23px; color: var(--gold-2); }
+.player-stat > span { color: rgba(255, 255, 255, 0.72); font-size: 11px; }
+.player-progress { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; }
+.player-progress > b { color: var(--gold-2); font-size: 12px; }
+.player-progress-track { grid-column: 1 / -1; height: 7px; overflow: hidden; border-radius: 99px; background: rgba(255, 255, 255, 0.08); }
+.player-progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b98d34, var(--gold-2)); }
+.player-dashboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.player-action-done { font-size: 12px; color: var(--green); }
+.player-dashboard-unlinked { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) {
+  .season-alert { width: calc(100% - 28px); align-items: flex-start; flex-wrap: wrap; padding: 16px; }
+  .season-alert-icon { font-size: 24px; }
+  .season-alert-actions { width: 100%; padding-left: 40px; }
+  .player-dashboard { padding: 16px; }
+  .player-dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
