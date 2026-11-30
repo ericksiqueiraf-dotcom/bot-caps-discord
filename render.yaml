@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: caps-arena-site
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run site:start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: MONGODB_DB
+        value: caps-bot
+      - key: MONGODB_URI
+        sync: false
