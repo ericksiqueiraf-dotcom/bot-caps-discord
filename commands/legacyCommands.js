@@ -2195,10 +2195,10 @@ function buildAjudaEmbed(page = 1) {
       .setTitle('📚 Guia de Comandos (2/2) — Ranking e extras')
       .setDescription('Ranking, clube VIP, salas temporárias e extras. Página 1 no `!ajuda`.')
       .addFields(
-        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite <1|2> [sala]` • Bolão da partida ativa (vale a média de PDL da partida), também como espectador; indique a sala se houver várias (ex.: `!palpite 1 A`)\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • TOP 10 dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!top10` • Top 10 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
+        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite <1|2> [sala]` • Bolão de 10 pontos da partida ativa; também para espectadores; indique a sala se houver várias (ex.: `!palpite 1 A`)\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • TOP 10 dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!top10` • Top 10 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
         { name: '💎 Clube VIP', value: '`!clube` • Tiers, assinatura PIX e renovação -10%\n`!querolive` • Entrar/sair do ping 🔴 Ao Vivo\n`!live <link>` • Divulgar live Twitch/YouTube/Kick (Lendário 6h, Apoiador 24h)' },
         { name: '🔊 Salas temporárias (dono da sala)', value: 'Entre no ➕・criar-sala para ganhar sua sala\n`!salahub` • Lista as salas ativas\n`!sala` • Mostra sua sala • `!sala <nome>` renomeia\n`!convidar @u` • Chama alguém p/ sua sala\n`!salalock` • Tranca (`!salalock abrir` destranca)\n`!salalimit <0-99>` • Limite de usuários (0 = sem limite)\n`!salaexpulsar @u` • Remove alguém da sala\n`!limparvoz` • Apaga sua sala (dentro dela)' },
-        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite <1|2> [sala]` • Bolão da partida ativa (vale a média de PDL da partida), também para espectadores (ex.: `!palpite 1 A`) • `!missoes` • Missões da semana\n`!duelo @u [10-200]` • Desafio de PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 10 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
+        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite <1|2> [sala]` • Bolão de 10 pontos da partida ativa, também para espectadores (ex.: `!palpite 1 A`) • `!missoes` • Missões da semana\n`!duelo @u [10-200]` • Desafio de PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 10 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
         { name: '⬅️ Página 1', value: '`!ajuda` • Cadastro, fila e voto\n`!staff` • Guia da staff (restrito)' }
       );
     } else {
@@ -2221,7 +2221,7 @@ async function handlePalpiteCommand(message, args = []) {
   try {
     const time = String(args[0] || '');
     if (!['1', '2'].includes(time)) {
-      return await replyToMessage(message, '❌ Use: `!palpite <1|2> [sala]` (ex.: `!palpite 1 A`). A aposta vale a média de PDL da partida — nem mais, nem menos.');
+      return await replyToMessage(message, '❌ Use: `!palpite <1|2> [sala]` (ex.: `!palpite 1 A`). Cada palpite vale **10 pontos**.');
     }
     const currentMatchData = await loadCurrentMatch();
     const activeEntries = Object.entries(currentMatchData.matches || {}).filter(([, entry]) => entry?.active && entry?.match);
@@ -2257,7 +2257,7 @@ async function handlePalpiteCommand(message, args = []) {
     if (!Number.isFinite(matchAgeMs) || matchAgeMs > PALPITE_WINDOW_MS) {
       return await replyToMessage(message, '❌ Apostas encerradas para essa partida (vale nos primeiros 5 minutos após formar os times).');
     }
-    // Aposta vale a média de PDL da partida (mesma escala de quem joga).
+    // Valor fixo de 10 pontos por palpite.
     const estimativa = estimateMatchStake(matchEntry.match);
     if (!estimativa) {
       return await replyToMessage(message, '❌ Não consegui estimar o valor da partida. Tente novamente.');
@@ -2288,7 +2288,7 @@ async function handlePalpiteCommand(message, args = []) {
     await savePlayerStats(playerStats);
     matchEntry.palpites[message.author.id] = { time, pontos: stake, betAt: new Date().toISOString() };
     await saveCurrentMatch(currentMatchData);
-    await replyToMessage(message, `🎯 Aposta registrada na sala **${matchEntry.match.letter || '?'}**: **${stake} pontos no time ${time}** (média de PDL da partida: +${estimativa.ganhoMedio}/−${estimativa.perdaMedia}). Boa sorte!`);
+    await replyToMessage(message, `🎯 Aposta registrada na sala **${matchEntry.match.letter || '?'}**: **${stake} pontos no time ${time}**. Boa sorte!`);
   } catch (error) {
     console.error('[ERRO] !palpite:', error);
     await replyToMessage(message, `❌ Erro ao apostar: \`${error.message}\``);

@@ -73,7 +73,7 @@
 - ✅ Busca de perfil com insights da Riot + OP.GG (2026-11-30)
 - ✅ Rivalidades: Duelos 1x1, Top Convites mensal, Top 3 da temporada (2026-11-30)
 - ✅ 1º colocado com destaque dourado; líderes no letreiro (2026-11-30)
-- ✅ Bolão no site: login Discord, aposta no valor da média de PDL da partida,
+- ✅ Bolão no site: login Discord, aposta fixa de 10 pontos,
       distribuição ao vivo (2026-11-30)
 - ✅ Painel personalizado e ações do jogador após login Discord (2026-11-30)
 - ✅ Aviso dinâmico da virada da temporada mensal (2026-11-30)

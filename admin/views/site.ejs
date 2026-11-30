@@ -22,7 +22,7 @@
       href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/site.css" />
+    <link rel="stylesheet" href="/static/site.css?v=<%= site.cssVersion %>" />
   </head>
   <body>
     <div class="site">
@@ -254,7 +254,7 @@
                 <div class="palpite-head">
                   <span class="palpite-titulo">🎯 Palpites da Arena</span>
                   <% if (live.stake) { %>
-                    <span class="palpite-stake">cada aposta vale <b><%= live.stake %> pts</b> <small>(média da partida: +<%= live.ganhoMedio %>/−<%= live.perdaMedia %>)</small></span>
+                    <span class="palpite-stake">cada palpite vale <b><%= live.stake %> pts</b> <small>(valor fixo por customs)</small></span>
                   <% } %>
                 </div>
                 <% if (live.palpites && live.palpites.total > 0) { %>
@@ -568,14 +568,14 @@
                     <div class="match-team <%= match.winnerTeam === '1' ? 'is-winner' : '' %>">
                       <span class="match-side" style="color:#4d8dff">Azul</span>
                       <% match.teamOne.forEach((player) => { %>
-                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><%= player.shortName %></span>
+                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><span class="match-player-name"><%= player.shortName %></span></span>
                       <% }) %>
                     </div>
                     <div class="match-vs"><span>VS</span><small><%= match.modeLabel %></small></div>
                     <div class="match-team <%= match.winnerTeam === '2' ? 'is-winner' : '' %>">
                       <span class="match-side" style="color:#ff4d5e">Vermelho</span>
                       <% match.teamTwo.forEach((player) => { %>
-                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><%= player.shortName %></span>
+                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><span class="match-player-name"><%= player.shortName %></span></span>
                       <% }) %>
                     </div>
                   </div>
@@ -858,7 +858,7 @@
       })();
     </script>
     <script>
-      // Bolão: apostar no time vencedor (a aposta vale a média de PDL da partida).
+      // Bolão: apostar no time vencedor (valor fixo de 10 pontos).
       (function () {
         var botoes = document.querySelectorAll('.palpite-apostar');
         if (!botoes.length) return;

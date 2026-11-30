@@ -1,11 +1,18 @@
 # MEMORY — BOT CAPS DISCORD
 
+## Atualização de sessão — 2026-11-30 (correção das últimas partidas e aposta)
+
+- Corrigido o histórico do site para exibir 3 partidas Classic 5x5; backfill da partida encerrada 30/11 às 18:14 (vitória Time 2) recuperado do canal `#historico-partidas` e inserido em `systemMeta.recentVictories` no Atlas + espelho local. As últimas três são 19:58, 19:03 e 18:14.
+- Diagnóstico do palpite: o bot registrou `!palpites 1` às 19:10 local e confirmou aposta de 15 pontos no Time 1. O Time 2 venceu às 19:58, então o palpite foi contado como perdido; o card do site só lista apostas da partida ativa.
+- Conforme solicitado, stake agora será fixa em 10 pontos no `!palpite`, `/palpite` e site; janela de 5 min mantida. Site também recebe grid mais consistente (2 colunas no desktop médio, 3 no largo), navegação rolável em mobile/tablet e nomes truncados para não quebrar cards.
+- Syntax check e compilação EJS passaram; suíte não foi executada. Falta commit/push/deploy do site e restart de `caps-bot` para ativar o stake fixo.
+
 ## Atualização de sessão — 2026-11-30 (painel logado + aviso de temporada)
 
 - Site: banner automático no último dia do mês (último dia #N, reset no dia 1º para #N+1) e banner de início quando `seasonMeta.startedAt` confirma a temporada nova. Painel pós-login: posição Classic, pontos, V-D, winrate, streak, MVPs, distância do próximo colocado/partidas para qualificar, link para perfil completo e Discord/fila. Participantes com votação aberta recebem link direto para o voto existente no Discord (resultado/MVP; não duplica votação na web).
 - Corrigida também uma condição antiga do botão de aposta: o template consultava `site.oauthConfigured`, mas o view-model disponibiliza `oauthConfigured` no nível raiz.
 - Arquivos: `admin/siteService.js`, `admin/views/site.ejs`, `admin/public/site.css`, `IDEIAS SITE.md`.
-- Pendente nesta sessão: publicar e conferir a página renderizada; o aviso de temporada depende do reset real atualizar `seasonMeta` no dia 1º.
+- Commit `cd1fab0` enviado para `main` e `feat/torneio-onoff`; o dono acionou o deploy manual. Validado ao vivo: home 200 com `Entrar`, botão de topo e aviso “Último dia da Temporada #2”; CSS 200 com `.player-dashboard` e `.season-alert`. Painel pessoal é renderizado para sessão autenticada e ações de voto apontam para o Discord. O aviso de início depende do reset real atualizar `seasonMeta` no dia 1º.
 
 ## Atualização de sessão — 2026-11-30 (histórico apagava partidas repetidas da sala)
 
@@ -28,7 +35,7 @@
 ## Estado Operacional — 2026-11-30 (bolão no site + palpite por PDL)
 
 - **Bolão no site público (login Discord):** card da partida ao vivo mostra **distribuição dos palpites** (barra azul/vermelho, % e pool), apostadores com avatar e o **valor da aposta**. Login OAuth2 (`GET /login` → `/callback` → cookie assinado HMAC 7 dias, HttpOnly/SameSite=Lax) + `POST /palpite` (única escrita do site): regras idênticas ao `!palpite` — cadastrado, saldo, janela de 5 min, 1 por partida — e grava em `currentMatch.matches[id].palpites[discordId]` no MESMO formato, então a liquidação proporcional do `!vitoria` funciona sem mexer no bot. Escrita sob `withQueueOperationLock('site:palpite')`; rate-limit 5s/usuário; OAuth com `state`.
-- **⚠️ Mudança no `!palpite` (Discord e site): a aposta NÃO é mais 10–100 escolhidos — vale a MÉDIA DE PDL DA PARTIDA**, estimada por `estimateMatchStake(match)` (novo export em `utils/lobbyUtils`, espelhado no LCL p/ paridade): usa o mesmo `calculateTeamPdlDelta` do registerVictory (games=20) e faz média entre ganho e perda dos dois lados (equilibrada ≈ 11–13 pts). Motivo do dono: espectador ganhando 100 pts não é justo vs quem jogou. Comando agora: `!palpite <1|2> [sala]`; slash `/palpite` sem opção de pontos; `!ajuda2` e docs atualizados. Liquidação inalterada (divide o pool proporcional ao stake).
+- **Regra atual do `!palpite` (atualizada 2026-11-30):** valor fixo de 10 pontos no Discord e no site; sintaxe `!palpite <1|2> [sala]`, slash `/palpite` não recebe valor. Janela 5 min e liquidação proporcional permanecem.
 - **Render (pendente do dono):** criar app em discord.com/developers → OAuth2 redirects `https://caps-arena-site.onrender.com/callback` + `http://localhost:3040/callback`; adicionar ao Environment `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `SESSION_SECRET` (qualquer string aleatória longa). Sem elas o site funciona, mas sem login/apostas (mostra "Entrar com o Discord" só quando configurado — `site.oauthConfigured`).
 - **Arquivos:** `publicSite.js` (login/callback/logout, sessão HMAC, POST /palpite, rate-limit), `admin/siteService.js` (`buildLivePalpites`, `validateBetRules`, `placeBet`, `getPlayerSaldo`, sessão no view-model, `live.stake`), `admin/views/site.ejs` (nav login, bloco 🎯 no card, JS do bolão), `admin/public/site.css`, `utils/lobbyUtils.js` + `lcl-bot/utils/lobbyUtils.js` (`estimateMatchStake`), `commands/legacyCommands.js` (palpite stake), `index.js` (slash), **novo** `tests/site-bet.test.js` (7 casos), **novo** `IDEIAS SITE.md` (banco de ideias). Suíte **391/394** (3 pré-existentes). Validado: render com bloco de palpites, POST sem auth → 401.
 - **Fluxo do dono para testar de verdade:** logar no site → iniciar uma partida no Discord → apostar pelo site nos primeiros 5 min → registrar `!vitoria` → conferir o crédito proporcional.

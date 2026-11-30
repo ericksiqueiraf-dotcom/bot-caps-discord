@@ -1,5 +1,9 @@
 require('dotenv').config();
 
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
 const {
   ensureDataFiles,
   loadPlayerStats,
@@ -25,6 +29,10 @@ const SITE_DEFAULTS = {
   logoImage: 'IMAGENS/Logo dourado CAPS ARENA LOL SEM FUNDO.png',
   heroImage: 'IMAGENS/banner caps arena.png'
 };
+const SITE_CSS_VERSION = crypto.createHash('sha1')
+  .update(fs.readFileSync(path.join(__dirname, 'public', 'site.css')))
+  .digest('hex')
+  .slice(0, 12);
 
 const ELO_STEPS = [
   { limit: 400, label: 'Ferro', color: '#8a8f98' },
@@ -380,7 +388,7 @@ function buildRecentMatches(systemMeta) {
   return ensureArray(systemMeta.recentVictories)
     .filter((match) => ensureArray(match?.teamOne).length === 5 && ensureArray(match?.teamTwo).length === 5)
     .sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0))
-    .slice(0, 5)
+    .slice(0, 3)
     .map((match, index) => ({
       key: `${match.matchId || 'partida'}-${match.finishedAt || index}`,
       matchId: match.matchId || '',
@@ -586,6 +594,7 @@ async function getSiteViewModel(options = {}) {
       inviteUrl: siteConfig.inviteUrl,
       twitchUrl: siteConfig.twitchUrl,
       panelUrl: String(options.panelUrl || ''),
+      cssVersion: SITE_CSS_VERSION,
       logoUrl: `/assets/caps/${encodeURIComponent(siteConfig.logoImage.replace(/^IMAGENS\//, ''))}`,
       heroUrl: `/assets/caps/${encodeURIComponent(siteConfig.heroImage.replace(/^IMAGENS\//, ''))}`
     },
@@ -899,7 +908,7 @@ async function searchProfile(query) {
 const PALPITE_WINDOW_MS = 5 * 60 * 1000;
 
 // Puro e testável: regras do palpite (iguais ao !palpite do Discord).
-// O valor da aposta é a média de PDL da partida (stake) — não é escolhido pelo usuário.
+// O valor da aposta é fixo em 10 pontos por customs.
 function validateBetRules({ registered, alreadyBet, matchActive, ageMs, saldo, stake, time }) {
   if (!registered) return { ok: false, error: 'nao_cadastrado' };
   if (!matchActive) return { ok: false, error: 'partida_inativa' };
@@ -971,7 +980,7 @@ function getPlayerSaldo(statsData, discordId) {
 }
 
 // Aposta via site: valida, debita e grava no formato do !palpite.
-// O valor é a média de PDL da partida (estimateMatchStake) — igual ao !palpite.
+// O valor fixo de 10 pontos é igual ao !palpite do Discord.
 async function placeBet({ discordId, matchId, time }) {
   if (!/^\d{15,21}$/.test(String(discordId || ''))) return { ok: false, error: 'nao_logado' };
   await ensureDataFiles();

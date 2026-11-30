@@ -1,4 +1,4 @@
-// Testes do bolão do site: regras do palpite, distribuição e stake da partida.
+// Testes do bolão do site: regras do palpite, distribuição e stake fixa de 10.
 const test = require('node:test');
 const assert = require('node:assert');
 const { validateBetRules, buildLivePalpites } = require('../admin/siteService');
@@ -6,24 +6,24 @@ const { estimateMatchStake } = require('../utils/lobbyUtils');
 
 const DENTRO_DA_JANELA = 60 * 1000; // 1 min após criar a partida
 
-test('regras: aposta válida passa com o stake da partida', () => {
+test('regras: aposta válida passa com stake fixo de 10 pontos', () => {
   const r = validateBetRules({
     registered: true, alreadyBet: false, matchActive: true,
-    ageMs: DENTRO_DA_JANELA, saldo: 1050, stake: 12, time: '1'
+    ageMs: DENTRO_DA_JANELA, saldo: 1050, stake: 10, time: '1'
   });
   assert.equal(r.ok, true);
-  assert.equal(r.valor, 12);
+  assert.equal(r.valor, 10);
 });
 
 test('regras: não cadastrado, partida inativa e time inválido', () => {
-  const base = { alreadyBet: false, matchActive: true, ageMs: DENTRO_DA_JANELA, saldo: 1050, stake: 12, time: '1' };
+  const base = { alreadyBet: false, matchActive: true, ageMs: DENTRO_DA_JANELA, saldo: 1050, stake: 10, time: '1' };
   assert.equal(validateBetRules({ ...base, registered: false }).error, 'nao_cadastrado');
   assert.equal(validateBetRules({ ...base, registered: true, matchActive: false }).error, 'partida_inativa');
   assert.equal(validateBetRules({ ...base, registered: true, time: '3' }).error, 'time_invalido');
 });
 
 test('regras: já apostou, janela de 5 min e saldo insuficiente', () => {
-  const base = { registered: true, matchActive: true, saldo: 1050, stake: 12, time: '2' };
+  const base = { registered: true, matchActive: true, saldo: 1050, stake: 10, time: '2' };
   assert.equal(validateBetRules({ ...base, alreadyBet: true, ageMs: DENTRO_DA_JANELA }).error, 'ja_apostou');
   assert.equal(validateBetRules({ ...base, ageMs: 6 * 60 * 1000 }).error, 'janela_encerrada');
   assert.equal(validateBetRules({ ...base, ageMs: DENTRO_DA_JANELA, saldo: 5 }).error, 'saldo_insuficiente');
@@ -57,13 +57,12 @@ test('distribuição: vazia quando ninguém apostou', () => {
   assert.equal(p.apostadores.length, 0);
 });
 
-test('stake: partida equilibrada vale uma média razoável (~PDL de quem joga)', () => {
+test('stake: partida válida usa valor fixo de 10 pontos', () => {
   const mk = (mmr) => ({ discordId: 'x', mmr });
   const azul = [1, 2, 3, 4, 5].map(() => mk(1000));
   const vermelho = [1, 2, 3, 4, 5].map(() => mk(1000));
   const est = estimateMatchStake({ teamOne: azul, teamTwo: vermelho });
-  assert.ok(est.stake >= 8 && est.stake <= 20, 'stake dentro da escala de PDL: ' + est.stake);
-  assert.ok(est.ganhoMedio >= 8 && est.perdaMedia >= 8);
+  assert.equal(est.stake, 10);
 });
 
 test('stake: null sem times e consistente entre partidas equilibradas', () => {
@@ -77,5 +76,5 @@ test('stake: null sem times e consistente entre partidas equilibradas', () => {
     teamOne: [mk(950), mk(1000), mk(1050), mk(900), mk(1100)],
     teamTwo: [mk(980), mk(1020), mk(970), mk(1060), mk(940)]
   });
-  assert.equal(a.stake, b.stake); // mesma escala de PDL, independente da partida
+  assert.equal(a.stake, b.stake); // stake fixo, independente da partida
 });
