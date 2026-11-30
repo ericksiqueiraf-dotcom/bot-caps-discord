@@ -55,7 +55,7 @@
           </a>
         <% } else if (site.panelUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.panelUrl %>">Painel</a>
-        <% } else if (site.oauthConfigured) { %>
+        <% } else if (oauthConfigured) { %>
           <a class="btn btn-ghost btn-sm" href="/login">Entrar</a>
         <% } else if (site.inviteUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Discord</a>
@@ -850,6 +850,23 @@
                 botoes.forEach(function (b) { b.disabled = false; });
               });
           });
+        });
+      })();
+    </script>
+    <button class="voltar-topo" id="voltar-topo" type="button" aria-label="Voltar ao topo" title="Voltar ao topo">
+      <span aria-hidden="true">↑</span>
+    </button>
+    <script>
+      (function () {
+        var botao = document.getElementById('voltar-topo');
+        if (!botao) return;
+        function atualizarVisibilidade() {
+          botao.classList.toggle('is-visivel', window.scrollY > 420);
+        }
+        window.addEventListener('scroll', atualizarVisibilidade, { passive: true });
+        atualizarVisibilidade();
+        botao.addEventListener('click', function () {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         });
       })();
     </script>

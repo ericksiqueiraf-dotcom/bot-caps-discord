@@ -1,5 +1,12 @@
 # MEMORY — BOT CAPS DISCORD
 
+## Atualização de sessão — 2026-11-30 (botão voltar ao topo do site)
+
+- Adicionado botão flutuante acessível “Voltar ao topo” ao site público; aparece após 420px de rolagem, usa rolagem suave e respeita preferência de movimento reduzido. Ajustado para telas móveis e áreas seguras do dispositivo.
+- Arquivos: `admin/views/site.ejs`, `admin/public/site.css`.
+- O login OAuth2/bolão já está implementado no código local: nav alterna para “Entrar” quando não há sessão, usuário autenticado vê nome e logout; voto/aposta pelo site tem botões Azul/Vermelho e distribuição visual no card ao vivo.
+- Verificação no domínio: `/login` já responde 302 para `discord.com/oauth2/authorize` usando o callback HTTPS correto. A home ainda mostrava “Discord” porque o EJS lia `site.oauthConfigured`, mas o view-model expõe `oauthConfigured` na raiz; corrigido para o botão “Entrar” aparecer. A home publicada ainda não tinha o botão de topo; mudanças aguardam deploy.
+
 > Arquivo de memória persistente para sessões com IA.
 > Atualizar ao início e ao fim de cada sessão de trabalho.
 

@@ -841,6 +841,35 @@ code {
 .nav-user { display: inline-flex; align-items: center; gap: 8px; color: rgba(255, 255, 255, 0.85); font-size: 13px; font-weight: 700; }
 .nav-user-nome { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Botão flutuante para voltar ao início da página */
+.voltar-topo {
+  position: fixed;
+  z-index: 50;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(233, 196, 106, 0.55);
+  border-radius: 50%;
+  background: rgba(20, 18, 16, 0.92);
+  color: var(--gold-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font: 700 25px/1 var(--font-title);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms;
+}
+.voltar-topo.is-visivel { opacity: 1; visibility: visible; transform: translateY(0); }
+.voltar-topo:hover { background: var(--gold-2); color: #17130b; }
+.voltar-topo:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .voltar-topo { transition: none; }
+}
+
 
 /* ── Painel da temporada (top 3 por modo) ────────────────────── */
 .temporada { padding: 26px 0 8px; }
