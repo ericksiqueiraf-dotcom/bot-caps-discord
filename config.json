@@ -102,6 +102,8 @@
   "site": {
     "name": "CAPS ARENA",
     "tagline": "Custom 5x5 todo dia",
+    "publicUrl": "https://caps-arena-site.onrender.com",
+    "guildId": "1273653944169660427",
     "inviteUrl": "https://discord.gg/capsarena",
     "twitchUrl": "https://www.twitch.tv/capsarenatv",
     "logoImage": "IMAGENS/Logo dourado CAPS ARENA LOL SEM FUNDO.png",

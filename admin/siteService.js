@@ -135,6 +135,17 @@ function buildPlayerCard(player, index) {
   };
 }
 
+// Desempate do TOP 1 INFERNAL (mesma regra do ranking/cargo):
+// conquistas > melhor sequência da conquista > nick. Objeto puro, testável.
+function compareInfernalAchievements(a, b) {
+  const countDelta = safeNumber(b.infernalCount) - safeNumber(a.infernalCount);
+  if (countDelta !== 0) return countDelta;
+  const streakOf = (p) => Math.max(safeNumber(p.infernalBestStreak), safeNumber(p.infernalLastMilestone));
+  const streakDelta = streakOf(b) - streakOf(a);
+  if (streakDelta !== 0) return streakDelta;
+  return String(getDisplayName(a)).localeCompare(String(getDisplayName(b)), 'pt-BR');
+}
+
 function buildRanking(statsData, seasonMeta) {
   const ranked = getRankedPlayersByMode(statsData, QUEUE_MODES.CLASSIC, null, seasonMeta);
   const cards = ranked.map(buildPlayerCard);
@@ -162,13 +173,16 @@ function buildHighlights(statsData) {
   const players = Object.values(statsData.players || {});
   const best = (field, filter) => players
     .filter((player) => safeNumber(player[field]) > 0 && (!filter || filter(player)))
-    .sort((a, b) => safeNumber(b[field]) - safeNumber(a[field]))[0] || null;
-
-  const mvp = best('mvpCount');
-  const infernal = best('infernalCount');
+    .sort((a, b) => safeNumber(b[field]) - safeNumber(a[field]) ||
+      String(getDisplayName(a)).localeCompare(String(getDisplayName(b)), 'pt-BR'))[0] || null;
+  // INFERNAL usa a mesma ordenação do TOP 1 (conquistas > sequência > nick).
+  const infernal = players
+    .filter((player) => safeNumber(player.infernalCount) > 0)
+    .sort(compareInfernalAchievements)[0] || null;
   const streak = players
     .filter((player) => safeNumber(player.winStreak) > 0)
-    .sort((a, b) => safeNumber(b.winStreak) - safeNumber(a.winStreak))[0] || null;
+    .sort((a, b) => safeNumber(b.winStreak) - safeNumber(a.winStreak) ||
+      String(getDisplayName(a)).localeCompare(String(getDisplayName(b)), 'pt-BR'))[0] || null;
   const games = players
     .filter((player) => safeNumber(player.modes?.classic?.customWins) + safeNumber(player.modes?.classic?.customLosses) > 0)
     .sort((a, b) => {
@@ -176,12 +190,14 @@ function buildHighlights(statsData) {
       const totalB = safeNumber(b.modes?.classic?.customWins) + safeNumber(b.modes?.classic?.customLosses);
       return totalB - totalA;
     })[0] || null;
+  const mvp = best('mvpCount');
 
   const items = [];
   if (infernal) {
     items.push({
       icon: '🔥',
       title: 'Mais INFERNAL',
+      discordId: String(infernal.discordId || ''),
       name: getDisplayName(infernal),
       initials: getInitials(getDisplayName(infernal)),
       hue: getAvatarHue(infernal.discordId),
@@ -193,6 +209,7 @@ function buildHighlights(statsData) {
     items.push({
       icon: '⚡',
       title: 'Maior sequência',
+      discordId: String(streak.discordId || ''),
       name: getDisplayName(streak),
       initials: getInitials(getDisplayName(streak)),
       hue: getAvatarHue(streak.discordId),
@@ -204,6 +221,7 @@ function buildHighlights(statsData) {
     items.push({
       icon: '⭐',
       title: 'Mais MVPs',
+      discordId: String(mvp.discordId || ''),
       name: getDisplayName(mvp),
       initials: getInitials(getDisplayName(mvp)),
       hue: getAvatarHue(mvp.discordId),
@@ -216,6 +234,7 @@ function buildHighlights(statsData) {
     items.push({
       icon: '🎮',
       title: 'Mais jogos',
+      discordId: String(games.discordId || ''),
       name: getDisplayName(games),
       initials: getInitials(getDisplayName(games)),
       hue: getAvatarHue(games.discordId),
@@ -236,6 +255,7 @@ function buildTeamPlayers(team) {
       shortName: getShortName(name),
       initials: getInitials(name),
       hue: getAvatarHue(player.discordId),
+      avatarUrl: null,
       mmr: safeNumber(player.mmr || player.baseMmr)
     };
   });
@@ -281,7 +301,7 @@ function buildLobbies(queueData) {
 
 function buildRecentMatches(systemMeta) {
   return ensureArray(systemMeta.recentVictories)
-    .slice()
+    .filter((match) => ensureArray(match?.teamOne).length === 5 && ensureArray(match?.teamTwo).length === 5)
     .sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0))
     .slice(0, 5)
     .map((match, index) => ({
@@ -322,7 +342,6 @@ async function getSiteViewModel(options = {}) {
     loadSeasonMeta(),
     loadSystemMeta()
   ]);
-
   const config = require('../config.json');
   const siteConfig = { ...SITE_DEFAULTS, ...(config.site || {}) };
 
@@ -331,6 +350,18 @@ async function getSiteViewModel(options = {}) {
   const recentMatches = buildRecentMatches(systemMeta);
   const live = buildLiveState(currentMatchData);
   const lobbies = buildLobbies(queueData);
+  const highlights = buildHighlights(statsData);
+  const supporters = await buildSupporters();
+
+  // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
+  const avatarIds = [
+    ...[live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters]
+      .flat(2)
+      .map((entry) => entry?.discordId),
+    ...playersAvatarCandidates(statsData, currentMatchData)
+  ];
+  const avatarMap = await getAvatarMap(avatarIds);
+  attachAvatars([live?.teamOne, live?.teamTwo, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
 
@@ -355,9 +386,131 @@ async function getSiteViewModel(options = {}) {
     totalInQueue: totalOnline,
     counters,
     ranking,
-    highlights: buildHighlights(statsData),
-    recentMatches
+    highlights,
+    recentMatches,
+    clube: {
+      apoiadorPreco: safeNumber(config.clubePagamentos?.apoiador?.preco, 9.99).toFixed(2).replace('.', ','),
+      lendarioPreco: safeNumber(config.clubePagamentos?.lendario?.preco, 14.9).toFixed(2).replace('.', ',')
+    },
+    supporters
   };
+}
+
+// ─── Avatares do Discord (REST + cache em memória) ───
+const AVATAR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const avatarCache = new Map();
+
+function discordAvatarFromUser(user) {
+  if (!user?.id || !user.avatar) return null;
+  const ext = String(user.avatar).startsWith('a_') ? 'gif' : 'png';
+  return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=128`;
+}
+
+async function fetchDiscordAvatar(discordId, token) {
+  const res = await fetch(`https://discord.com/api/v10/users/${discordId}`, {
+    headers: { Authorization: `Bot ${token}` }
+  });
+  if (!res.ok) return null;
+  return discordAvatarFromUser(await res.json().catch(() => null));
+}
+
+async function getAvatarMap(ids) {
+  const token = process.env.DISCORD_TOKEN;
+  const map = new Map();
+  if (!token || !Array.isArray(ids) || ids.length === 0) return map;
+  const now = Date.now();
+  const missing = [...new Set(ids.map(String))]
+    .filter((id) => /^\d{15,21}$/.test(id))
+    .filter((id) => {
+      const cached = avatarCache.get(id);
+      return !cached || now - cached.at > AVATAR_CACHE_TTL_MS;
+    });
+  await Promise.all(missing.map(async (id) => {
+    const url = await fetchDiscordAvatar(id, token).catch(() => null);
+    avatarCache.set(id, { url, at: Date.now() });
+  }));
+  for (const id of new Set(ids.map(String))) {
+    const cached = avatarCache.get(String(id));
+    if (cached?.url) map.set(String(id), cached.url);
+  }
+  return map;
+}
+
+function attachAvatars(entries, avatarMap) {
+  for (const entry of entries || []) {
+    if (!entry?.discordId) continue;
+    const url = avatarMap.get(String(entry.discordId));
+    if (url) entry.avatarUrl = url;
+  }
+}
+
+// IDs de jogadores que podem aparecer (partidas recentes antigas já cobrem, mas o
+// lobby ao vivo usa discordId de dentro do match — cobrimos os dois na origem).
+function playersAvatarCandidates(statsData, currentMatchData) {
+  const ids = [];
+  for (const entry of Object.values(currentMatchData?.matches || {})) {
+    for (const player of [...ensureArray(entry?.match?.teamOne), ...ensureArray(entry?.match?.teamTwo)]) {
+      if (player?.discordId) ids.push(String(player.discordId));
+    }
+  }
+  return ids;
+}
+
+// ─── Apoiadores (Clube VIP) — lê os cargos do servidor via REST ───
+const SUPPORTER_ROLES = [
+  { roleName: '👑 Lendário', tier: 'lendario' },
+  { roleName: '💜 Apoiador', tier: 'apoiador' }
+];
+const TIER_ORDER = { lendario: 0, apoiador: 1 };
+const SUPPORTERS_CACHE_TTL_MS = 60 * 60 * 1000;
+const supportersCache = { data: null, at: 0 };
+
+async function buildSupporters() {
+  const guildId = String(require('../config.json').site?.guildId || '');
+  const token = process.env.DISCORD_TOKEN;
+  if (!guildId || !token) return [];
+  const now = Date.now();
+  if (supportersCache.data && now - supportersCache.at < SUPPORTERS_CACHE_TTL_MS) {
+    return supportersCache.data;
+  }
+  try {
+    const headers = { Authorization: `Bot ${token}` };
+    const [rolesRes, membersRes] = await Promise.all([
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/roles`, { headers }),
+      fetch(`https://discord.com/api/v10/guilds/${guildId}/members?limit=1000`, { headers })
+    ]);
+    if (!rolesRes.ok) throw new Error(`roles HTTP ${rolesRes.status}`);
+    if (!membersRes.ok) throw new Error(`members HTTP ${membersRes.status}`);
+    const roles = await rolesRes.json();
+    const roleIds = SUPPORTER_ROLES
+      .map(({ roleName, tier }) => ({ tier, id: (roles.find((role) => role.name === roleName) || {}).id }))
+      .filter((entry) => entry.id);
+    const members = await membersRes.json();
+    const out = [];
+    for (const member of members) {
+      for (const { tier, id } of roleIds) {
+        if (!Array.isArray(member.roles) || !member.roles.includes(id)) continue;
+        const user = member.user || {};
+        out.push({
+          discordId: String(user.id || ''),
+          name: member.nick || user.global_name || user.username || 'Apoiador',
+          shortName: getShortName(member.nick || user.global_name || user.username || 'Apoiador'),
+          initials: getInitials(member.nick || user.global_name || user.username || 'Apoiador'),
+          hue: getAvatarHue(user.id),
+          avatarUrl: discordAvatarFromUser(user),
+          tier
+        });
+        break;
+      }
+    }
+    out.sort((a, b) => (TIER_ORDER[a.tier] - TIER_ORDER[b.tier]) || a.name.localeCompare(b.name, 'pt-BR'));
+    supportersCache.data = out;
+    supportersCache.at = now;
+    return out;
+  } catch (error) {
+    console.warn('[SITE] Apoiadores indisponiveis:', error.message);
+    return supportersCache.data || [];
+  }
 }
 
 module.exports = {

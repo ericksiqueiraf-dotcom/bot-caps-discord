@@ -352,6 +352,7 @@ function buildSlashCommands() {
       .addIntegerOption((option) => option.setName('diasinscricao').setDescription('Dias de inscrição (padrão 7)').setMinValue(1).setMaxValue(60).setRequired(false)),
     new SlashCommandBuilder().setName('clubefixar').setDescription('Posta e fixa os benefícios no #clube-vip (staff).'),
     new SlashCommandBuilder().setName('social').setDescription('Mostra os canais e redes sociais oficiais da CAPS ARENA.'),
+    new SlashCommandBuilder().setName('site').setDescription('Mostra o link do site oficial da CAPS ARENA.'),
     new SlashCommandBuilder().setName('querolive').setDescription('Entra/sai do ping 🔴 Ao Vivo.'),
     new SlashCommandBuilder()
       .setName('live')
@@ -800,6 +801,9 @@ async function processCommand(message, rawContent) {
       case 'social':
       case 'redes':
         await handlers.handleSocialCommand(message);
+        break;
+      case 'site':
+        await handlers.handleSiteCommand(message);
         break;
       case 'ficha':
       case 'perfil':
@@ -1354,6 +1358,9 @@ client.on('interactionCreate', async (interaction) => {
       case 'social':
       case 'redes':
         await handlers.handleSocialCommand(context);
+        break;
+      case 'site':
+        await handlers.handleSiteCommand(context);
         break;
       case 'querolive':
         await handlers.handleQueroLiveCommand(context);

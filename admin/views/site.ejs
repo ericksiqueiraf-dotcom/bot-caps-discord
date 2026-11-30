@@ -40,6 +40,7 @@
           <a href="#destaques">Destaques</a>
           <a href="#partidas">Partidas</a>
           <a href="#como-funciona">Como funciona</a>
+          <a href="#apoie">Apoie</a>
         </div>
         <% if (site.panelUrl) { %>
           <a class="btn btn-ghost btn-sm" href="<%= site.panelUrl %>">Painel</a>
@@ -117,7 +118,7 @@
                   <span class="team-label" style="color:#4d8dff">Time azul</span>
                   <% live.teamOne.forEach((player) => { %>
                     <div class="live-player">
-                      <span class="avatar" style="--hue: <%= player.hue %>"><%= player.initials %></span>
+                      <%- include('avatar', { player, cls: '' }) %>
                       <span class="live-player-name"><%= player.shortName %></span>
                     </div>
                   <% }) %>
@@ -132,7 +133,7 @@
                   <span class="team-label" style="color:#ff4d5e">Time vermelho</span>
                   <% live.teamTwo.forEach((player) => { %>
                     <div class="live-player">
-                      <span class="avatar" style="--hue: <%= player.hue %>"><%= player.initials %></span>
+                      <%- include('avatar', { player, cls: '' }) %>
                       <span class="live-player-name"><%= player.shortName %></span>
                     </div>
                   <% }) %>
@@ -185,8 +186,8 @@
                 </div>
               <% } else { %>
                 <p class="live-empty">
-                  A fila está livre. Entre no Discord e use <code>!entrar</code> no lobby de voz
-                  para abrir a próxima partida.
+                  A fila está livre. Entre no canal de voz <b>Lobby Classic</b> e, no chat, digite
+                  <code>!entrar</code> — você será movido automaticamente para a sala LOBBY CLASSIC.
                 </p>
               <% } %>
             </article>
@@ -229,7 +230,7 @@
                     <%= player.position === 1 ? 'Líder' : player.position === 2 ? 'Vice-líder' : '3º lugar' %>
                   </span>
                   <div class="podium-body">
-                    <span class="avatar avatar-lg" style="--hue: <%= player.hue %>"><%= player.initials %></span>
+                    <%- include('avatar', { player, cls: 'avatar-lg' }) %>
                     <p class="podium-name"><%= player.shortName %></p>
                     <p class="elo-badge" style="--elo: <%= player.eloColor %>">
                       <%= player.hasElo ? player.eloLabel : 'Sem elo' %>
@@ -252,7 +253,7 @@
                 <% ranking.rest.forEach((player) => { %>
                   <div class="rank-row">
                     <span class="rank-pos"><%= String(player.position).padStart(2, '0') %></span>
-                    <span class="avatar" style="--hue: <%= player.hue %>"><%= player.initials %></span>
+                    <%- include('avatar', { player, cls: '' }) %>
                     <span class="rank-name">
                       <b><%= player.shortName %></b>
                       <small>
@@ -294,7 +295,7 @@
                 <span class="highlight-icon"><%= item.icon %></span>
                 <span class="highlight-title"><%= item.title %></span>
                 <div class="highlight-player">
-                  <span class="avatar" style="--hue: <%= item.hue %>"><%= item.initials %></span>
+                  <%- include('avatar', { player: item, cls: '' }) %>
                   <span class="highlight-name"><%= item.name.split('#')[0] %></span>
                 </div>
                 <span class="highlight-value"><%= item.value %></span>
@@ -328,14 +329,14 @@
                     <div class="match-team <%= match.winnerTeam === '1' ? 'is-winner' : '' %>">
                       <span class="match-side" style="color:#4d8dff">Azul</span>
                       <% match.teamOne.forEach((player) => { %>
-                        <span class="match-player"><span class="avatar avatar-xs" style="--hue: <%= player.hue %>"><%= player.initials %></span><%= player.shortName %></span>
+                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><%= player.shortName %></span>
                       <% }) %>
                     </div>
                     <div class="match-vs"><span>VS</span><small><%= match.modeLabel %></small></div>
                     <div class="match-team <%= match.winnerTeam === '2' ? 'is-winner' : '' %>">
                       <span class="match-side" style="color:#ff4d5e">Vermelho</span>
                       <% match.teamTwo.forEach((player) => { %>
-                        <span class="match-player"><span class="avatar avatar-xs" style="--hue: <%= player.hue %>"><%= player.initials %></span><%= player.shortName %></span>
+                        <span class="match-player"><%- include('avatar', { player, cls: 'avatar-xs' }) %><%= player.shortName %></span>
                       <% }) %>
                     </div>
                   </div>
@@ -358,7 +359,7 @@
               <span class="step-num">01</span>
               <span class="step-cap">Capítulo 01</span>
               <h3>A fila</h3>
-              <p>Entre no lobby de voz e use <code>!entrar</code>. Sem cadastro? O bot resolve com o seu <code>Nick#TAG</code>.</p>
+              <p>Entre no canal de voz <b>Lobby Classic</b> e, no chat, digite <code>!entrar</code> — você será movido automaticamente para a sala LOBBY CLASSIC. Ainda sem cadastro? Resolva antes com <code>!cadastrar Nick#TAG</code>.</p>
             </article>
             <article class="step-card">
               <span class="step-num">02</span>
@@ -378,6 +379,65 @@
               <h3>A glória</h3>
               <p>O MVP é eleito pela partida e os pontos sobem no ranking. Sequências rendem o cargo 🔥 INFERNAL.</p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="apoie" class="section section-dark">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-eyebrow"><span>05</span> Apoie o projeto</div>
+            <h2 class="section-title">Apoie nosso Discord para continuarmos nossa evolução 💜</h2>
+            <p class="section-copy">
+              O Clube VIP mantém a Arena de pé: eventos, premiações, melhoria de canais e novidades.
+              Em troca, vantagens exclusivas no servidor.
+            </p>
+          </div>
+
+          <div class="clube-grid">
+            <article class="clube-card">
+              <span class="clube-tier">💜 Apoiador</span>
+              <p class="clube-price"><small>R$</small> <%= clube.apoiadorPreco %><small>/mês</small></p>
+              <ul class="clube-list">
+                <li>Cargo 💜 Apoiador no servidor</li>
+                <li>Moldura exclusiva no <code>!perfil</code></li>
+                <li>Selo de apoio no ranking</li>
+                <li><code>!live</code> 1x por dia (24h)</li>
+              </ul>
+            </article>
+            <article class="clube-card clube-card-featured">
+              <span class="clube-flag">Topo da Arena</span>
+              <span class="clube-tier">👑 Lendário</span>
+              <p class="clube-price"><small>R$</small> <%= clube.lendarioPreco %><small>/mês</small></p>
+              <ul class="clube-list">
+                <li>Tudo do Apoiador</li>
+                <li>Sala de voz própria para você e o time</li>
+                <li><code>!live</code> 1x a cada 6 horas</li>
+                <li>Seu nome na lista de grandes apoiadores</li>
+              </ul>
+            </article>
+          </div>
+
+          <% if (supporters.length > 0) { %>
+            <div class="supporters">
+              <p class="supporters-title">💜 Grandes apoiadores da Arena</p>
+              <div class="supporters-grid">
+                <% supporters.forEach((supporter) => { %>
+                  <div class="supporter <%= supporter.tier %>">
+                    <%- include('avatar', { player: supporter, cls: '' }) %>
+                    <span class="supporter-name"><%= supporter.shortName %></span>
+                    <span class="supporter-tier"><%= supporter.tier === 'lendario' ? '👑 Lendário' : '💜 Apoiador' %></span>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+
+          <div class="clube-cta">
+            <p>Assine em segundos: use <code>!clube</code> no chat do Discord (pagamento via PIX, renovação automática de 30 dias).</p>
+            <% if (site.inviteUrl) { %>
+              <a class="btn btn-discord" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Assinar no Discord</a>
+            <% } %>
           </div>
         </div>
       </section>
@@ -408,8 +468,27 @@
             <%= site.name %>
           </span>
           <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
+          <span class="footer-refresh">A página atualiza sozinha a cada 30s</span>
         </div>
       </footer>
     </div>
+    <script>
+      // Auto-refresh: só recarrega com a aba visível (evita spam em segundo plano).
+      (function () {
+        var INTERVALO_MS = 30000;
+        var ultimoRefresh = Date.now();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && Date.now() - ultimoRefresh > INTERVALO_MS) {
+            location.reload();
+          }
+        });
+        setInterval(function () {
+          if (document.visibilityState === 'visible') {
+            ultimoRefresh = Date.now();
+            location.reload();
+          }
+        }, INTERVALO_MS);
+      })();
+    </script>
   </body>
 </html>

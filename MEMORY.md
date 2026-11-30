@@ -5,7 +5,32 @@
 
 ---
 
-## Estado Operacional — 2026-11-30
+## Estado Operacional — 2026-11-30 (site v2)
+
+- **Melhorias do site público (local, aguardando commit/push para o Render):** (1) **auto-refresh** de 30s com aba visível + refresh ao voltar para a aba (fim do Ctrl+R); (2) **texto do "Como funciona" passo 01** e do estado de fila = "Entre no canal de voz **Lobby Classic** e, no chat, digite `!entrar` — você será movido automaticamente para a sala LOBBY CLASSIC"; (3) **avatares do Discord** em vez de iniciais (REST `/users/{id}` com cache 6h em memória + fallback iniciais; precisa de `DISCORD_TOKEN` no Render — adicionado ao `render.yaml` com `sync:false`); (4) **"Mais INFERNAL" corrigido** com o desempate oficial (conquistas > melhor sequência > nick, `compareInfernalAchievements`) — coringahelp (2x, streak 10) agora vem antes de fidleda (2x, streak 0); (5) **Últimas partidas filtradas** para Classic 5x5 completo (fim dos cards de ARAM 1x1/4x4 de outubro); (6) **seção "Apoie nosso Discord para continuarmos nossa evolução"** com os 2 tiers do Clube VIP (preços do `config.clubePagamentos`) e a lista **"Grandes apoiadores"** lida dos cargos 👑 Lendário/💜 Apoiador do servidor via REST (`config.site.guildId` = 1273653944169660427, cache 1h, cai em lista vazia sem token).
+- **Arquivos:** `admin/siteService.js` (avatares/apoiadores/desempate/filtro + `clube` e `supporters` no view-model), `admin/views/site.ejs`, **novo** `admin/views/avatar.ejs` (partial: foto do Discord ou iniciais; CUIDADO: comentário `<%# %>` não pode conter `%>` interno), `admin/public/site.css`, `config.json` (`site.guildId`), `render.yaml` (`DISCORD_TOKEN`). Validado: render real com **34 avatares do Discord**, 3 apoiadores, 2 partidas Classic, sem `undefined`; suíte **368/371** (só as 3 falhas pré-existentes); `caps-admin` reiniciado.
+- **Pendente do usuário:** adicionar `DISCORD_TOKEN` (o do `.env`) nas variáveis do serviço `caps-arena-site` no painel do Render — sem ele a página usa iniciais e esconde a lista de apoiadores (não quebra).
+
+## Estado Operacional — 2026-11-30 (comando !site)
+
+- **`!site` + `/site` no ar** (público): embed dourado #e8b84b "🖥️ Site oficial da CAPS ARENA" com o que o site mostra + botão de link. Handler `handleSiteCommand`/`buildSiteEmbed`/`getSitePublicUrl` em `commands/legacyCommands.js` (exportados), cases no `index.js` (prefixo + slash registrado em `buildSlashCommands`). URL vem de **`config.site.publicUrl`** (novo campo, = `https://caps-arena-site.onrender.com`) com fallback no código — trocar de domínio é só editar o config. Documentado no `!ajuda2` (🎁 Extras) e no `TODOS OS COMANDOS ....txt` (!site//site + slash resumo).
+- **Testes:** `tests/handlers.test.js` +3 casos (embed+botão p/ jogador, URL lida do config, Capitão/Staff usam). Suíte **368/371** — as 3 falhas seguem sendo as pré-existentes (`balance` ×2, `evento-sexta`). `node --check` ok.
+- **caps-bot reiniciado** (boot limpo, conectado ao Atlas). **Sem commit ainda** — alterações pendentes: `config.json`, `index.js`, `legacyCommands.js`, `handlers.test.js`, docs, `MEMORY.md`.
+
+## Estado Operacional — 2026-11-30 (deploy do site)
+
+- **Site público no ar:** `https://caps-arena-site.onrender.com` (Render, plano gratuito). Blueprint `render.yaml` na raiz (start `npm run site:start`, healthcheck `/health`, `MONGODB_URI` com `sync: false`). Deploy pelo botão https://render.com/deploy?repo=https://github.com/ericksiqueiraf-dotcom/bot-caps-discord — o dono clicou e colou a URI.
+- **Banco migrado para MongoDB Atlas:** cluster **Cluster0** (M0 grátis, AWS São Paulo, org "Erick's Org" / projeto "Project 0", usuário `admin69`). `node migrate-atlas-temp.js` (Mongo local → Atlas, apagado após uso) copiou 10 documentos da collection `data` (queue, playerStats, currentMatch, seasonMeta, seasonHistory, systemMeta, contentTemplates, vipSubscriptions, riotTournamentCallbacks, riotTournamentMatches). **Senha do admin69 está no `.env` local (gitignored).**
+- **`.env` de produção aponta para o Atlas:** `MONGODB_URI=mongodb+srv://admin69:...@cluster0.nthza0q.mongodb.net/caps-bot` + `MONGODB_DB=caps-bot`. O Mongo local (Docker, porta 27017) segue como fallback/comentário no `.env`. `caps-bot` e `caps-admin` reiniciados no PM2 — log mostra `[DB] Conectado ao MongoDB.` e bot online (`CAPS BOT LOL#6241`). **IMPORTANTE:** se o Atlas cair, o bot cai em modo local (JSON); o espelho local continua ativo.
+- **Pendência do cluster Atlas (2026-11-30):** o certificado TLS do Cluster0 tinha expirado (cluster parado desde abril); uma tentativa de conexão + "deploy" no painel renovou. Se voltar a dar `certificate has expired`, pedir ao dono para tocar no cluster no painel (Connect/Resume) que ele renova.
+- **DNS da brisanet é instável para SRV:** já falhou `querySrv ENOTFOUND` duas vezes; se repetir, esperar e retestar — não é problema do código.
+- **Railway descartado:** a conta `ericksiqueiraf@gmail.com` tem o projeto `lively-curiosity` (serviços `bot-caps-discord` + `MongoDB`), mas o trial expirou e criar serviço exige plano pago (US$ 5/mês). Nada foi migrado para lá; TCP proxy criado e removido no mesmo dia.
+- **Main sincronizada:** `origin/main` recebeu fast-forward da `feat/torneio-onoff` (b706cba → c90e25c, 81 commits de produção + `render.yaml`). Commit novo: `c90e25c chore(deploy): blueprint do site publico para o Render`.
+- **Cold start do Render gratuito:** ~50s na primeira visita após 15 min de inatividade — avisado ao dono; a página volta sozinha.
+- **Validação:** `/health` → 200 `{"ok":true}`; `/` → 200, 31.7 KB, sem `undefined`, com CAPS ARENA / Temporada / partida ao vivo / botão Assistir (Twitch).
+- **Agent-browser:** instalado globalmente (`npm i -g agent-browser`) + Chrome for Testing 158 em `~/.agent-browser`. Signup do Atlas NÃO funciona por automação (reCAPTCHA Enterprise reprova HeadlessChrome; login Google é bloqueado no Chrome for Testing) — sempre pedir ao dono para fazer login no navegador dele.
+
+## Estado Operacional — 2026-11-30 (manhã)
 
 - **Site dos jogadores publicado como app separado:** `publicSite.js` (Express) serve a página em `/`, assets e `/health`, **somente leitura** — nenhuma rota de escrita, para não expor o painel. Rodar com `npm run site:start` (porta 3040 ou `PORT`). O admin continua servindo `/site` localmente e mostra o botão "Painel"; no app público o botão vira "Discord".
 - **Twitch na partida:** `config.site.twitchUrl` (`https://www.twitch.tv/capsarenatv`) gera botão "Assistir ao vivo" no card da partida, "Acompanhar na Twitch" no estado de fila e "Assistir na Twitch" no CTA. Deixar vazio esconde.

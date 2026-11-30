@@ -298,3 +298,44 @@ describe('handler !social: redes oficiais (público)', () => {
     assert.equal((await runSocial(ROLE_STAFF)).length, 1);
   });
 });
+
+describe('handler !site: link do site público (público)', () => {
+  async function runSite(member) {
+    setup({});
+    const message = mkMessage({ member: mkMember(member) });
+    const sent = [];
+    message.channel = { id: 'c1', isTextBased: () => true, send: async (p) => { sent.push(p); } };
+    await legacy.handleSiteCommand(message);
+    return sent;
+  }
+
+  it('qualquer jogador recebe o embed com a URL do site e botão de link', async () => {
+    const sent = await runSite(ROLE_JOGADOR);
+    assert.equal(sent.length, 1);
+    const embed = sent[0].embeds[0].toJSON();
+    assert.match(embed.description, /caps-arena-site\.onrender\.com/);
+    assert.match(embed.title, /CAPS ARENA/i);
+    const button = sent[0].components[0].components[0].toJSON();
+    assert.equal(button.style, 5);
+    assert.equal(button.url, 'https://caps-arena-site.onrender.com');
+  });
+
+  it('lê a URL do config.site.publicUrl (troca de domínio sem mexer no código)', async () => {
+    const configPath = require.resolve('../config.json');
+    const configObj = require.cache[configPath].exports;
+    const originalUrl = configObj.site.publicUrl;
+    configObj.site.publicUrl = 'https://site.exemplo.com';
+    try {
+      const sent = await runSite(ROLE_JOGADOR);
+      const button = sent[0].components[0].components[0].toJSON();
+      assert.equal(button.url, 'https://site.exemplo.com');
+    } finally {
+      configObj.site.publicUrl = originalUrl;
+    }
+  });
+
+  it('Capitão e Staff também usam (não é comando de gestão)', async () => {
+    assert.equal((await runSite(ROLE_CAPITAO)).length, 1);
+    assert.equal((await runSite(ROLE_STAFF)).length, 1);
+  });
+});

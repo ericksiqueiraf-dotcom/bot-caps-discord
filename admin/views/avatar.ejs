@@ -1,0 +1,7 @@
+<%# Avatar do jogador: foto do Discord quando disponivel, iniciais coloridas no fallback.
+    Uso: include("avatar", { player, cls: "avatar-lg" }). %><%
+if (player.avatarUrl) { %>
+  <img class="avatar avatar-img <%= cls %>" src="<%= player.avatarUrl %>" alt="" loading="lazy" referrerpolicy="no-referrer" style="--hue: <%= player.hue %>" />
+<% } else { %>
+  <span class="avatar <%= cls %>" style="--hue: <%= player.hue %>"><%= player.initials %></span>
+<% } %>

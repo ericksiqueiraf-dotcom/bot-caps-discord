@@ -2198,7 +2198,7 @@ function buildAjudaEmbed(page = 1) {
         { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite <1|2> <10-100> [sala]` • Aposta na partida ativa, também como espectador; indique a sala se houver várias (ex.: `!palpite 1 50 A`)\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • TOP 10 dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!top10` • Top 10 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
         { name: '💎 Clube VIP', value: '`!clube` • Tiers, assinatura PIX e renovação -10%\n`!querolive` • Entrar/sair do ping 🔴 Ao Vivo\n`!live <link>` • Divulgar live Twitch/YouTube/Kick (Lendário 6h, Apoiador 24h)' },
         { name: '🔊 Salas temporárias (dono da sala)', value: 'Entre no ➕・criar-sala para ganhar sua sala\n`!salahub` • Lista as salas ativas\n`!sala` • Mostra sua sala • `!sala <nome>` renomeia\n`!convidar @u` • Chama alguém p/ sua sala\n`!salalock` • Tranca (`!salalock abrir` destranca)\n`!salalimit <0-99>` • Limite de usuários (0 = sem limite)\n`!salaexpulsar @u` • Remove alguém da sala\n`!limparvoz` • Apaga sua sala (dentro dela)' },
-        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite <1|2> <10-100> [sala]` • Bolão de partida ativa, também para espectadores (ex.: `!palpite 1 50 A`) • `!missoes` • Missões da semana\n`!duelo @u [10-200]` • Desafio de PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 10 dos duelos\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
+        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite <1|2> <10-100> [sala]` • Bolão de partida ativa, também para espectadores (ex.: `!palpite 1 50 A`) • `!missoes` • Missões da semana\n`!duelo @u [10-200]` • Desafio de PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 10 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
         { name: '⬅️ Página 1', value: '`!ajuda` • Cadastro, fila e voto\n`!staff` • Guia da staff (restrito)' }
       );
     } else {
@@ -3326,6 +3326,45 @@ async function handleSocialCommand(message) {
   }
 }
 
+// Site público dos jogadores (público). URL em config.site.publicUrl
+// (deploy no Render — docs/SITE_PUBLICO.md).
+function getSitePublicUrl() {
+  return String(config.site?.publicUrl || 'https://caps-arena-site.onrender.com');
+}
+
+function buildSiteEmbed() {
+  const url = getSitePublicUrl();
+  const siteName = String(config.site?.name || 'CAPS ARENA');
+  const twitchUrl = String(config.site?.twitchUrl || '');
+  const twitchLine = twitchUrl ? `\n🔴 Assiste ao vivo na **Twitch** quando estiver em partida!` : '';
+  return {
+    embeds: [new EmbedBuilder()
+      .setColor('#e8b84b')
+      .setTitle(`🖥️ Site oficial da ${siteName}`)
+      .setDescription(
+        `Acompanhe tudo da Arena pelo navegador:\n` +
+        `🏆 **Ranking** da temporada • ⚔️ **Partida ao vivo** e fila • 🔥 **Destaques** (INFERNAL, sequências, MVPs) • 📜 **Últimos resultados**\n` +
+        `${url}${twitchLine}`
+      )
+      .setFooter({ text: `${FOOTER_PREFIX} • Atualiza em tempo real` })
+      .setTimestamp()],
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setLabel('Abrir o site').setStyle(ButtonStyle.Link).setURL(url)
+    )]
+  };
+}
+
+async function handleSiteCommand(message) {
+  try {
+    await sendToMessageChannel(message, buildSiteEmbed());
+  } catch (error) {
+    console.error('[ERRO] !site:', error);
+    await replyToMessage(message, `❌ Erro ao mostrar o site: \`${error.message}\``);
+  } finally {
+    if (message.deletable) await message.delete().catch(() => null);
+  }
+}
+
 // Staff "de verdade" (🛠️ Staff / Moderador / Admin) — SEM o cargo de Capitão.
 // Regra ÚNICA para todo comando de staff do qual o Capitão não participa.
 // Admin/Administrador sempre entra (Administrator implica ManageMessages).
@@ -3603,6 +3642,7 @@ module.exports = {
   handleRematchCommand, handleRouletteCommand, handleRoletaSairCommand, handleRulesCommand, handleStaffCommand, handleStaff2Command, handlePdlCommand,
   handleResultVoteButton, handleClubeCommand, handleClubeAdminCommand, handleClubeFixarCommand, handleQueroLiveCommand, handleLiveCommand,
   handleSocialCommand,
+  handleSiteCommand,
   handleConviteCommand, handleTopConvitesCommand, handleTorneioCommand, handleTempoCommand, handleTopVozCommand,
   handleAjudaFixarCommand, buildAjudaEmbed, buildTempoEmbed, normalizePresentearTier, handlePresentearCommand, handlePalpiteCommand,
   handleMissoesCommand, handleDueloCommand,

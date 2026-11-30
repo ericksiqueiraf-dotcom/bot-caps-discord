@@ -408,6 +408,12 @@
           canais/horas configuráveis; anti-duplicação por canal e slot).
       Acesso: publico
 
+  !site  /  /site
+      Mostra o link do site oficial dos jogadores (embed + botao "Abrir o site").
+      Ranking, partida ao vivo, fila, destaques e ultimas partidas em tempo real.
+      URL vem de config.site.publicUrl (deploy no Render - docs/SITE_PUBLICO.md).
+      Acesso: publico
+
 
 --------------------------------------------------------------------------------
   SLASH COMMANDS DO CAPS (resumo)
@@ -418,7 +424,7 @@
                     topstreak aceita: classic e tt. O /duelo tem a opcao "Rank")
                    /salahub  /clube  /convite  /topconvites  /tempo  /topvoz
                    /missoes  /temporadas  /temporada  /cadastrar  /nick
-                   /social  /querolive
+                   /social  /site  /querolive
   jogador ........ /entrar  /espera  /esperatiers  /sair  /votar  /palpite
                    /duelo  /roleta  /roletasair  /live
   dono da sala ... /sala  /convidar  /limparvoz  /salalock  /salalimit
