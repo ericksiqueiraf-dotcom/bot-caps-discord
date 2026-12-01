@@ -583,6 +583,7 @@ code {
 .step-cap { display: block; margin-top: 6px; font-size: 9px; font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
 .step-card h3 { margin: 10px 0 0; font-family: var(--font-title); font-size: 22px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
 .step-card p { margin: 8px 0 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
+.step-action { margin-top: 14px; }
 
 /* ── CTA + rodapé ───────────────────────────────────────── */
 .cta {
@@ -1027,6 +1028,7 @@ code {
   .hero-copy { font-size: 14px; }
   .hero-actions { gap: 8px; margin-top: 24px; }
   .hero-actions .btn { width: 100%; }
+  .step-action { width: 100%; }
   .section { padding: 58px 0; }
   .section-title { font-size: clamp(2rem, 10vw, 3rem); }
   .live-card { padding: 18px 14px; }

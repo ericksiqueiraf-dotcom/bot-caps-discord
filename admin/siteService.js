@@ -592,6 +592,9 @@ async function getSiteViewModel(options = {}) {
       name: siteConfig.name,
       tagline: siteConfig.tagline,
       inviteUrl: siteConfig.inviteUrl,
+      lobbyChannelUrl: siteConfig.lobbyChannelId && siteConfig.guildId
+        ? `https://discord.com/channels/${siteConfig.guildId}/${siteConfig.lobbyChannelId}`
+        : siteConfig.inviteUrl,
       twitchUrl: siteConfig.twitchUrl,
       whatsappUrl: String(config.social?.links?.whatsapp || ''),
       instagramUrl: String(config.social?.links?.instagram || ''),
