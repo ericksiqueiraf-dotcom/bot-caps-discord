@@ -862,7 +862,7 @@
       (function () {
         var botoes = document.querySelectorAll('.palpite-apostar');
         if (!botoes.length) return;
-        var matchId = '<%= live.matchId %>';
+        var matchId = '<%= live ? live.matchId : '' %>';
         var msg = document.getElementById('palpite-msg');
 
         function mensagem(texto) { if (msg) msg.textContent = texto; }
