@@ -129,6 +129,8 @@ code {
 .btn-discord { background: #5865f2; color: #fff; box-shadow: 0 10px 30px rgba(88, 101, 242, 0.3); }
 .btn-twitch { background: #9146ff; color: #fff; box-shadow: 0 10px 30px rgba(145, 70, 255, 0.3); }
 .btn-twitch svg { width: 18px; height: 18px; }
+.btn-whatsapp { background: #25d366; color: #062811; box-shadow: 0 10px 30px rgba(37, 211, 102, 0.2); }
+.btn-instagram { background: linear-gradient(120deg, #feda75, #dd2a7b 52%, #8134af); color: #fff; box-shadow: 0 10px 30px rgba(221, 42, 123, 0.22); }
 
 /* ── Hero ───────────────────────────────────────────────── */
 .hero {

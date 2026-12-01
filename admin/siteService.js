@@ -593,6 +593,8 @@ async function getSiteViewModel(options = {}) {
       tagline: siteConfig.tagline,
       inviteUrl: siteConfig.inviteUrl,
       twitchUrl: siteConfig.twitchUrl,
+      whatsappUrl: String(config.social?.links?.whatsapp || ''),
+      instagramUrl: String(config.social?.links?.instagram || ''),
       panelUrl: String(options.panelUrl || ''),
       cssVersion: SITE_CSS_VERSION,
       logoUrl: `/assets/caps/${encodeURIComponent(siteConfig.logoImage.replace(/^IMAGENS\//, ''))}`,
