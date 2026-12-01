@@ -10,6 +10,7 @@
 - Site: CTA inferior ganhou botões para grupo WhatsApp (`https://chat.whatsapp.com/HI9M4BAvbUkH78Ef0r3Orn`) e Instagram (`https://www.instagram.com/capsarenatv/`); os links vêm de `config.social.links`.
 - Publicação: commit `071457d` foi acionado manualmente no Render e ficou Live; validei `/` = 200 e os dois hrefs/botões presentes no HTML servido.
 - Como funciona: passo 01 agora inclui botão “Abrir Lobby Classic” com link direto `https://discord.com/channels/1273653944169660427/1489240283051856023`, usando o ID configurado em `site.lobbyChannelId`; a URL de convite geral continua separada.
+- Redesign visual do site iniciado em `admin/public/site.css`: navegação sticky com desfoque, hero alinhado à esquerda, hierarquia e espaçamento uniformes, cartões mais consistentes e ajustes de navegação/layout mobile. Alteração local ainda precisa de commit, push e deploy manual no Render.
 - Sintaxe dos arquivos validada com `node --check` e template EJS compilado; testes atualizados, não executados. Commits/push enviados para `main` e `feat/torneio-onoff`.
 - Erro Render `Cannot read properties of null (reading 'matchId')` corrigido: script de aposta agora renderiza matchId vazio quando não há partida ao vivo; os botões de aposta continuam ocultos nesse estado. Após deploy manual pelo dono, `/` retornou 200 sem partida ao vivo, `/health` 200 e CSS 200; hash local e publicado coincidem (`98ea30c21d3f`). A primeira requisição logo após deploy respondeu 500, as seguintes carregaram normalmente.
 
