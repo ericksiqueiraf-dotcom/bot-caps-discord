@@ -6,8 +6,8 @@
 - Diagnóstico do palpite: o bot registrou `!palpites 1` às 19:10 local e confirmou aposta de 15 pontos no Time 1. O Time 2 venceu às 19:58, então o palpite foi contado como perdido; o card do site só lista apostas da partida ativa.
 - `!palpite 1|2 [A|B|C]`: se a sala for omitida, usa A; se informada, escolhe a sala ativa indicada. Aposta fixa de 10 pontos, debitada ao registrar; acerto credita 20 (10 devolvidos + 10 de ganho líquido), erro mantém a perda de 10. O resultado anuncia +10 líquidos ou −10 para cada palpite.
 - `/palpite` e a aposta no site seguem a mesma liquidação; para palpites antigos com valor diferente de 10, o saldo é reconciliado no fechamento para o líquido ficar exatamente +10/−10. Janela de 5 min mantida.
-- Sintaxe dos arquivos validada com `node --check` e template EJS compilado; testes atualizados, não executados. Commit/push solicitado nesta sessão; Render ainda precisa de deploy manual para refletir a cópia do site.
-- Erro Render `Cannot read properties of null (reading 'matchId')` corrigido: script de aposta agora renderiza matchId vazio quando não há partida ao vivo; os botões de aposta continuam ocultos nesse estado.
+- Sintaxe dos arquivos validada com `node --check` e template EJS compilado; testes atualizados, não executados. Commits/push enviados para `main` e `feat/torneio-onoff`.
+- Erro Render `Cannot read properties of null (reading 'matchId')` corrigido: script de aposta agora renderiza matchId vazio quando não há partida ao vivo; os botões de aposta continuam ocultos nesse estado. Após deploy manual pelo dono, `/` retornou 200 sem partida ao vivo, `/health` 200 e CSS 200; hash local e publicado coincidem (`98ea30c21d3f`). A primeira requisição logo após deploy respondeu 500, as seguintes carregaram normalmente.
 
 ## Atualização de sessão — 2026-11-30 (painel logado + aviso de temporada)
 
