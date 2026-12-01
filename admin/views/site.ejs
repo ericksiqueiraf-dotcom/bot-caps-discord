@@ -707,26 +707,31 @@
             <%= site.name %>
           </span>
           <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
-          <span class="footer-refresh">A página atualiza sozinha a cada 30s</span>
+          <span class="footer-refresh">Atualização automática pausa enquanto você navega ou consulta um perfil</span>
         </div>
       </footer>
     </div>
     <script>
-      // Auto-refresh: só recarrega com a aba visível (evita spam em segundo plano).
+      // Auto-refresh: não interrompe navegação, formulários ou consultas de perfil.
       (function () {
         var INTERVALO_MS = 30000;
         var ultimoRefresh = Date.now();
-        document.addEventListener('visibilitychange', function () {
-          if (document.visibilityState === 'visible' && Date.now() - ultimoRefresh > INTERVALO_MS) {
-            location.reload();
-          }
-        });
-        setInterval(function () {
-          if (document.visibilityState === 'visible') {
-            ultimoRefresh = Date.now();
-            location.reload();
-          }
-        }, INTERVALO_MS);
+
+        function podeAtualizar() {
+          var resultadoPerfil = document.getElementById('perfil-resultado');
+          var campoAtivo = document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable="true"]');
+          var consultandoPerfil = resultadoPerfil && resultadoPerfil.childElementCount > 0;
+          return window.scrollY <= 80 && !campoAtivo && !consultandoPerfil;
+        }
+
+        function atualizarSeSeguro() {
+          if (document.visibilityState !== 'visible' || Date.now() - ultimoRefresh <= INTERVALO_MS) return;
+          if (podeAtualizar()) location.reload();
+          else ultimoRefresh = Date.now();
+        }
+
+        document.addEventListener('visibilitychange', atualizarSeSeguro);
+        setInterval(atualizarSeSeguro, INTERVALO_MS);
       })();
     </script>
     <script>
