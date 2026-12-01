@@ -166,7 +166,7 @@
       Aliases: !ficha, !p   -   Acesso: publico
 
   !palpite  /  /palpite
-      Aposta da partida ativa nos primeiros 5 min: !palpite 1|2 A|B|C (ex.: !palpite 1 A). Acertou: +10 pontos líquidos; errou: -10. Também disponível no site (login Discord).
+      Aposta da partida ativa nos primeiros 5 min: !palpite 1|2 [A|B|C]. Sala A é usada se o parâmetro for omitido. Acertou: +10 pontos líquidos; errou: -10. Também disponível no site (login Discord).
       Participantes e espectadores cadastrados podem apostar; com várias partidas, informe a sala.
       Acesso: jogador (em partida)
 

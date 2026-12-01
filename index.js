@@ -149,7 +149,7 @@ function buildSlashCommands() {
     new SlashCommandBuilder().setName('palpite').setDescription('Acerte: +10 pontos líquidos; erre: -10 pontos.')
       .addIntegerOption((option) => option.setName('time').setDescription('Time vencedor').setRequired(true)
         .addChoices({ name: 'Time 1', value: 1 }, { name: 'Time 2', value: 2 }))
-      .addStringOption((option) => option.setName('sala').setDescription('Sala ativa: A, B, C etc.').setRequired(true)),
+      .addStringOption((option) => option.setName('sala').setDescription('Sala ativa (padrão A)').setRequired(false)),
     new SlashCommandBuilder().setName('missoes').setDescription('Suas missões da semana.'),
     new SlashCommandBuilder().setName('duelo').setDescription('Desafie alguém para um duelo de PDL.')
       .addStringOption((option) => option.setName('acao').setDescription('O que fazer').setRequired(false)
