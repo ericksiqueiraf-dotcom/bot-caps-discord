@@ -170,6 +170,22 @@ async function enterQueue({
       nickname: rankProfile.nickname,
       puuid: rankProfile.puuid
     });
+    const manualRankOverride = storedStats?.manualRankOverride;
+    if (manualRankOverride && Number.isFinite(Number(manualRankOverride.mmr))) {
+      const samePuuid = manualRankOverride.puuid && rankProfile.puuid
+        ? String(manualRankOverride.puuid) === String(rankProfile.puuid)
+        : String(storedStats.registeredNickname || '').trim().toLowerCase() === String(rankProfile.nickname || '').trim().toLowerCase();
+      if (samePuuid) {
+        rankProfile = {
+          ...rankProfile,
+          tier: manualRankOverride.tier,
+          rank: manualRankOverride.rank,
+          leaguePoints: manualRankOverride.leaguePoints,
+          mmr: Number(manualRankOverride.mmr),
+          isManualRankOverride: true
+        };
+      }
+    }
     // Gate TIER S: lobby S exige Esmeralda IV+ (elo ou cargo). Sem bypass:
     // staff sem o elo pode organizar (voz/comandos), mas NAO entra com !entrar.
     if (selectedTier === 'S' && selectedMode === 'classic') {
@@ -184,7 +200,9 @@ async function enterQueue({
       }
     }
     const storedModeStats = getModeStats(storedStats, selectedMode, selectedFormat);
-    const leagueMmr = Number(rankProfile.mmr || storedModeStats.baseMmr || 1200);
+    const leagueMmr = Number.isFinite(Number(rankProfile.mmr))
+      ? Number(rankProfile.mmr)
+      : Number(storedModeStats.baseMmr || 1200);
     const balancedModeStats = applyLeagueMmrChange(storedModeStats, leagueMmr);
     const balanceMmr = calculateHybridMmr(
       leagueMmr,

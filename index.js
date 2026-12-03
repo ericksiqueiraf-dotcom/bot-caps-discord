@@ -266,6 +266,21 @@ function buildSlashCommands() {
       .setName('sincronizarelo')
       .setDescription('Atualiza o elo Riot e o cargo de um jogador.')
       .addUserOption((option) => option.setName('usuario').setDescription('Jogador a sincronizar').setRequired(true)),
+    new SlashCommandBuilder()
+      .setName('elo')
+      .setDescription('Corrige manualmente o elo competitivo usado no balanceamento (staff).')
+      .addStringOption((option) => option.setName('nick').setDescription('Riot ID cadastrado, ex.: Nick#BR1').setRequired(true))
+      .addStringOption((option) => option.setName('elo').setDescription('Novo elo do jogador').setRequired(true)
+        .addChoices(
+          { name: 'Ferro', value: 'IRON' }, { name: 'Bronze', value: 'BRONZE' },
+          { name: 'Prata', value: 'SILVER' }, { name: 'Ouro', value: 'GOLD' },
+          { name: 'Platina', value: 'PLATINUM' }, { name: 'Esmeralda', value: 'EMERALD' },
+          { name: 'Diamante', value: 'DIAMOND' }, { name: 'Mestre', value: 'MASTER' },
+          { name: 'Grão-Mestre', value: 'GRANDMASTER' }, { name: 'Desafiante', value: 'CHALLENGER' }
+        ))
+      .addStringOption((option) => option.setName('divisao').setDescription('Divisão (padrão IV; ignorada do Mestre para cima)').setRequired(false)
+        .addChoices({ name: 'IV', value: 'IV' }, { name: 'III', value: 'III' }, { name: 'II', value: 'II' }, { name: 'I', value: 'I' }))
+      .addIntegerOption((option) => option.setName('pdl').setDescription('PDL atual (opcional)').setRequired(false).setMinValue(0).setMaxValue(9999)),
     new SlashCommandBuilder().setName('onboarding').setDescription('Gera a mensagem de boas-vindas e guia do servidor.'),
     new SlashCommandBuilder()
       .setName('limpar')
@@ -968,6 +983,9 @@ async function processCommand(message, rawContent) {
       case 'sincronizarelo':
         await handlers.handleSyncPlayerRankCommand(message);
         break;
+      case 'elo':
+        await handlers.handleManualRankCommand(message, args);
+        break;
       default:
         await replyToMessage(message, `Comando desconhecido: \`${rawContent}\`. Use \`!ajuda\` para ver os comandos.`);
         break;
@@ -1481,6 +1499,18 @@ client.on('interactionCreate', async (interaction) => {
       case 'sincronizarelo':
         await handlers.handleSyncPlayerRankCommand(context, targetUser);
         break;
+      case 'elo': {
+        const manualTier = interaction.options.getString('elo');
+        const manualDivision = interaction.options.getString('divisao') || 'IV';
+        const manualPdl = interaction.options.getInteger('pdl') || 0;
+        await handlers.handleManualRankCommand(context, [], {
+          nickname: nick,
+          tier: manualTier,
+          rank: manualDivision,
+          leaguePoints: manualPdl
+        });
+        break;
+      }
       case 'desfazerresettemporada':
         await handlers.handleUndoSeasonResetCommand(context);
         break;
@@ -1645,6 +1675,8 @@ client.on('inviteDelete', (invite) => {
 
 async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
   try {
+    const { RECRUIT_THRESHOLDS } = require('./services/convitesService');
+    const [metaRecrutador, metaDestaque, metaLendario] = RECRUIT_THRESHOLDS;
     const inviter = await guild.members.fetch(inviterId).catch(() => null);
     if (!inviter) return;
     const findOrCreateRole = async (name) => {
@@ -1652,15 +1684,15 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
       if (!role) role = await guild.roles.create({ name, reason: 'Recompensa de convites' }).catch(() => null);
       return role;
     };
-    if (unlocked.includes(3)) {
+    if (unlocked.includes(metaRecrutador)) {
       const role = await findOrCreateRole('🌱 Recrutador');
-      if (role) await inviter.roles.add(role, 'Meta de 3 convites').catch(() => null);
+      if (role) await inviter.roles.add(role, `Meta de ${metaRecrutador} convites`).catch(() => null);
     }
-    if (unlocked.includes(5)) {
+    if (unlocked.includes(metaDestaque)) {
       const destaque = await findOrCreateRole('⭐ Destaque');
       if (destaque) {
         for (const [, m] of destaque.members) await m.roles.remove(destaque, 'Novo destaque de recrutamento').catch(() => null);
-        await inviter.roles.add(destaque, 'Meta de 5 convites').catch(() => null);
+        await inviter.roles.add(destaque, `Meta de ${metaDestaque} convites`).catch(() => null);
       }
       const news = guild.channels.cache.find((c) => c.name === '📢┃comunicados' && c.isTextBased?.())
         || (config.textChannels?.welcomeChannelId ? await guild.channels.fetch(config.textChannels.welcomeChannelId).catch(() => null) : null);
@@ -1668,9 +1700,9 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
         await news.send(`🌟 ${inviter} é o novo **destaque de recrutamento** com **${lifetime} convites**! Traga gente com \`!convite\` e tome o lugar.`).catch(() => null);
       }
     }
-    if (unlocked.includes(10)) {
+    if (unlocked.includes(7)) {
       const lendarioRole = guild.roles.cache.find((r) => r.name === '👑 Lendário');
-      if (lendarioRole) await inviter.roles.add(lendarioRole, 'Meta de 10 convites: 7 dias de Lendário').catch(() => null);
+      if (lendarioRole) await inviter.roles.add(lendarioRole, 'Meta de 7 convites: 7 dias de Lendário').catch(() => null);
       const { loadVipSubscriptions, saveVipSubscriptions } = require('./services/dataService');
       const { subscriptions } = await loadVipSubscriptions();
       const now = Date.now();
@@ -1686,15 +1718,15 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
       });
       await saveVipSubscriptions({ subscriptions });
     }
-    const festa = unlocked.includes(10)
+    const festa = unlocked.includes(7)
       ? '\n🏆 **7 dias de 👑 Lendário ativos!** Aproveite!'
       : unlocked.includes(5)
-        ? `\n🌟 Você é o **DESTAQUE** da Arena! Faltam **${10 - lifetime}** para os 7 dias de VIP.`
+        ? `\n🌟 Você é o **DESTAQUE** da Arena! Faltam **${7 - lifetime}** para os 7 dias de VIP.`
         : unlocked.includes(3)
           ? `\n🌱 Cargo **Recrutador** garantido! Faltam **${5 - lifetime}** para o destaque.`
           : '';
     await inviter.send(
-      `🔗 **Recrutamento CAPS Arena**\nVocê já trouxe **${lifetime} pessoa(s)**! Metas: 3 = 🌱 Recrutador • 5 = destaque • 10 = 7 dias de 👑 Lendário grátis.${festa}`
+      `🔗 **Recrutamento CAPS Arena**\nVocê já trouxe **${lifetime} pessoa(s)**! Metas: 3 = 🌱 Recrutador • 5 = destaque • 7 = 7 dias de 👑 Lendário grátis.${festa}`
     ).catch(() => null);
   } catch (error) {
     console.error('[CONVITE] Erro nas recompensas:', error.message);

@@ -7,14 +7,14 @@
 //
 // Tudo aqui é puro (sem Discord API) para ser testável; o index.js faz a
 // ponte com guild.invites + guildMemberAdd/guildMemberRemove.
+const { getSaoPauloMonthKey } = require('../utils/calendar');
 
-const RECRUIT_THRESHOLDS = [3, 5, 10];
+const RECRUIT_THRESHOLDS = [3, 5, 7];
 const MIN_ACCOUNT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const FRAUD_LEAVE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function monthKey(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  return getSaoPauloMonthKey(nowMs);
 }
 
 function ensureInvitesStore(systemMeta) {

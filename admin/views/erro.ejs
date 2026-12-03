@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= title %> | <%= site.name %></title>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#d8b66e" />
+    <link rel="icon" href="<%= site.logoUrl %>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/site.css?v=<%= site.cssVersion %>" />
+  </head>
+  <body>
+    <div class="site">
+      <nav class="nav">
+        <a class="brand" href="/">
+          <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" class="brand-logo" />
+          <span class="brand-text">
+            <strong><%= site.name %></strong>
+            <small>Inhouse</small>
+          </span>
+        </a>
+        <div class="nav-links">
+          <a href="/#classificacao">Classificação</a>
+          <a href="/como-jogar">Como jogar</a>
+          <a href="/temporadas">Temporadas</a>
+        </div>
+      </nav>
+
+      <main class="wrap error-page">
+        <p class="error-code"><%= code %></p>
+        <h1><%= title %></h1>
+        <p class="error-copy"><%= message %></p>
+        <div class="error-actions">
+          <a class="btn btn-primary" href="/">Voltar para a home</a>
+          <a class="btn btn-ghost" href="/#buscar">Buscar um jogador</a>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <div class="wrap footer-inner">
+          <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

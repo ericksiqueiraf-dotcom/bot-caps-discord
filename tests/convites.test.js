@@ -51,17 +51,17 @@ describe('convites com recompensa', () => {
     assert.equal(convites.countLifetime(store, 'u1'), 1);
   });
 
-  it('metas 3/5/10 anunciam 1x cada', () => {
+  it('metas 3/5/7 anunciam 1x cada', () => {
     const store = freshStore();
     for (let i = 1; i <= 3; i++) {
       convites.recordInviteUse(store, { inviterId: 'u1', newMemberId: `n${i}`, memberCreatedAtMs: OLD_ACCOUNT, nowMs: NOW });
     }
     assert.deepEqual(convites.checkThresholdRewards(store, 'u1').unlocked, [3]);
     assert.deepEqual(convites.checkThresholdRewards(store, 'u1').unlocked, []);
-    for (let i = 4; i <= 10; i++) {
+    for (let i = 4; i <= 7; i++) {
       convites.recordInviteUse(store, { inviterId: 'u1', newMemberId: `n${i}`, memberCreatedAtMs: OLD_ACCOUNT, nowMs: NOW });
     }
-    assert.deepEqual(convites.checkThresholdRewards(store, 'u1').unlocked, [5, 10]);
+    assert.deepEqual(convites.checkThresholdRewards(store, 'u1').unlocked, [5, 7]);
   });
 
   it('top mensal ordenado e limitado', () => {

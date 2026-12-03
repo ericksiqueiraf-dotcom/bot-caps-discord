@@ -154,8 +154,9 @@ test('duelo top: vazio quando não há duelos concluídos', () => {
 
 test('convites top: lê o mês corrente e mapeia nick pelo Discord', () => {
   const { buildConvitesTop, monthLabelPT } = require('../admin/siteService');
+  const { monthKey } = require('../services/convitesService');
   const stats = { players: { a: mkPlayer({ nick: 'Recruta#br1', discordId: '77' }) } };
-  const systemMeta = { invites: { monthly: { '2026-11': { 77: 5, 88: 3 } } } };
+  const systemMeta = { invites: { monthly: { [monthKey()]: { 77: 5, 88: 3 } } } };
   const top = buildConvitesTop(systemMeta, stats);
   assert.equal(top.length, 2);
   assert.equal(top[0].position, 1);

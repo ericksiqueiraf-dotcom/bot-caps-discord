@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= page.title %></title>
+    <meta name="description" content="<%= page.description %>" />
+    <link rel="canonical" href="<%= page.canonical %>" />
+    <meta name="theme-color" content="#d8b66e" />
+    <meta property="og:type" content="<%= page.type %>" />
+    <meta property="og:site_name" content="<%= site.name %>" />
+    <meta property="og:title" content="<%= page.ogTitle %>" />
+    <meta property="og:description" content="<%= page.ogDescription %>" />
+    <meta property="og:url" content="<%= page.canonical %>" />
+    <meta property="og:image" content="<%= page.ogImage %>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= page.ogTitle %>" />
+    <meta name="twitter:description" content="<%= page.ogDescription %>" />
+    <meta name="twitter:image" content="<%= page.ogImage %>" />
+    <link rel="icon" href="<%= site.logoUrl %>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/site.css?v=<%= site.cssVersion %>" />
+    <script type="application/ld+json"><%- page.jsonLd %></script>
+  </head>
+  <body>
+    <div class="site">
+      <nav class="nav">
+        <a class="brand" href="/">
+          <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" class="brand-logo" />
+          <span class="brand-text">
+            <strong><%= site.name %></strong>
+            <small>Inhouse</small>
+          </span>
+        </a>
+        <div class="nav-links">
+          <a href="/#classificacao">Classificação</a>
+          <a href="/como-jogar">Como jogar</a>
+          <a href="/o-que-e-inhouse">O que é inhouse</a>
+          <a href="/temporadas">Temporadas</a>
+          <a href="/#buscar">Buscar jogador</a>
+        </div>
+        <% if (session.logged) { %>
+          <a class="nav-user" href="/logout" title="Sair"><span class="nav-user-nome"><%= session.username %></span></a>
+        <% } else if (oauthConfigured) { %>
+          <a class="btn btn-ghost btn-sm" href="/login">Entrar</a>
+        <% } else if (site.inviteUrl) { %>
+          <a class="btn btn-ghost btn-sm" href="/ir/discord">Discord</a>
+        <% } %>
+      </nav>
+
+      <header class="content-hero">
+        <div class="wrap">
+          <p class="kicker"><%= content.eyebrow %></p>
+          <h1 class="content-title"><%= content.heading %></h1>
+          <p class="content-intro"><%= content.intro %></p>
+        </div>
+      </header>
+
+      <main class="content-page wrap">
+        <% content.sections.forEach((section) => { %>
+          <section class="content-block">
+            <h2><%= section.title %></h2>
+            <% section.body.forEach((paragraph) => { %>
+              <p><%- paragraph %></p>
+            <% }) %>
+            <% if (section.list && section.list.length) { %>
+              <ul class="content-list">
+                <% section.list.forEach((item) => { %><li><%- item %></li><% }) %>
+              </ul>
+            <% } %>
+            <% if (section.action === 'invite' && site.inviteUrl) { %>
+              <a class="btn btn-discord" href="/ir/discord">Entrar no Discord da Arena</a>
+            <% } %>
+          </section>
+        <% }) %>
+
+        <% if (currentSeason) { %>
+          <section class="content-block">
+            <h2>Temporada atual</h2>
+            <div class="season-now">
+              <span class="season-now-number">#<%= currentSeason.number %></span>
+              <div>
+                <b><%= currentSeason.phaseLabel %></b>
+                <small>Início em <%= currentSeason.startedLabel || '—' %></small>
+              </div>
+              <a class="btn btn-primary btn-sm" href="/#classificacao">Ver ranking ao vivo</a>
+            </div>
+          </section>
+        <% } %>
+
+        <% if (temporadas.length) { %>
+          <section class="content-block">
+            <h2>Pódios das temporadas anteriores</h2>
+            <div class="archive-list">
+              <% temporadas.forEach((season) => { %>
+                <article class="archive-card">
+                  <header>
+                    <h3><%= season.label %></h3>
+                    <small>Encerrada em <%= season.endedLabel || '—' %></small>
+                  </header>
+                  <ol>
+                    <% season.podium.forEach((player) => { %>
+                      <li>
+                        <span class="archive-pos"><%= player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : '🥉' %></span>
+                        <%- include('avatar', { player, cls: 'avatar-xs' }) %>
+                        <span class="archive-name">
+                          <% if (player.profileUrl) { %><a href="<%= player.profileUrl %>"><%= player.shortName %></a><% } else { %><%= player.shortName %><% } %>
+                        </span>
+                        <b><%= player.points %> <small>pts</small></b>
+                      </li>
+                    <% }) %>
+                  </ol>
+                </article>
+              <% }) %>
+            </div>
+          </section>
+        <% } else if (content.heading === 'Temporadas da Arena') { %>
+          <section class="content-block">
+            <p class="perfil-vazio">Nenhuma temporada arquivada ainda. O primeiro pódio final aparecerá aqui na virada da temporada.</p>
+          </section>
+        <% } %>
+
+        <section class="content-cta">
+          <div>
+            <h2>Todo dia tem jogo</h2>
+            <p>Entre no Discord, faça seu cadastro e digite <code>!entrar</code> no Lobby Classic.</p>
+          </div>
+          <% if (site.inviteUrl) { %><a class="btn btn-discord" href="/ir/discord">Entrar no Discord</a><% } %>
+        </section>
+
+        <p class="perfil-voltar"><a href="/">← Voltar para a home da <%= site.name %></a></p>
+      </main>
+
+      <footer class="footer">
+        <div class="wrap footer-inner">
+          <span class="footer-brand">
+            <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" />
+            <%= site.name %>
+          </span>
+          <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

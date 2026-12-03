@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { convertRankToMmr } = require('../domain/ranking/riotRankMmr');
 
 const DEFAULT_REGION = 'br1';
 const REGIONAL_ROUTING = {
@@ -13,26 +14,6 @@ const REGIONAL_ROUTING = {
   euw1: 'europe',
   tr1: 'europe',
   ru: 'europe'
-};
-
-const TIER_BASE_MMR = {
-  IRON: 0,
-  BRONZE: 400,
-  SILVER: 800,
-  GOLD: 1200,
-  PLATINUM: 1600,
-  EMERALD: 2000,
-  DIAMOND: 2400,
-  MASTER: 2800,
-  GRANDMASTER: 3200,
-  CHALLENGER: 3600
-};
-
-const RANK_STEP = {
-  IV: 0,
-  III: 100,
-  II: 200,
-  I: 300
 };
 
 // Cache em memória: { [puuid]: { data, expiresAt } }
@@ -392,25 +373,6 @@ function createRiotService(apiKey, region = DEFAULT_REGION) {
     }
 
     return soloQueue;
-  }
-
-  function convertRankToMmr(rankData) {
-    const tier = String(rankData.tier || '').toUpperCase();
-    const rank = String(rankData.rank || '').toUpperCase();
-    const lp = Number(rankData.leaguePoints || 0);
-
-    if (!(tier in TIER_BASE_MMR)) {
-      throw new Error('Nao foi possivel converter o elo do jogador para MMR.');
-    }
-
-    const baseMmr = TIER_BASE_MMR[tier];
-    const rankStep = RANK_STEP[rank] ?? 0;
-
-    if (['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier)) {
-      return baseMmr + lp;
-    }
-
-    return baseMmr + rankStep + Math.min(lp, 100);
   }
 
   async function getPlayerRankProfile(playerInput) {

@@ -10,6 +10,7 @@ const {
   loadQueue,
   loadCurrentMatch,
   loadSeasonMeta,
+  loadSeasonHistory,
   loadSystemMeta,
   savePlayerStats,
   saveCurrentMatch,
@@ -19,7 +20,7 @@ const {
 const { getRankedPlayersByMode, getPureCustomScore, getStatsBucketKey, getModeStats, normalizePlayerModes } = require('../domain/ranking/playerStats');
 const { getStoredPlayerStats, upsertPlayerStats, estimateMatchStake } = require('../utils/lobbyUtils');
 const { getRankedPlayersByDuel } = require('../domain/ranking/duelRanking');
-const { ensureInvitesStore, getMonthlyTop, monthKey } = require('../services/convitesService');
+const { ensureInvitesStore, getMonthlyTop, monthKey, RECRUIT_THRESHOLDS } = require('../services/convitesService');
 
 const SITE_DEFAULTS = {
   name: 'CAPS ARENA',
@@ -79,6 +80,113 @@ function getShortName(name) {
   return String(name).split('#')[0].trim() || String(name);
 }
 
+// Mínimo de partidas para entrar no ranking. A regra também alimenta cargos e
+// ranking do Discord — o site só a espelha (não pode divergir).
+const MIN_GAMES_OFFICIAL = 10;
+const MIN_GAMES_TESTING = 5;
+
+function getMinGames(seasonMeta) {
+  return seasonMeta?.phase === 'official' ? MIN_GAMES_OFFICIAL : MIN_GAMES_TESTING;
+}
+
+// Slug público do jogador (/jogador/nick-tag). O valor final é salvo no perfil
+// no primeiro acesso para continuar estável após renomear no LoL.
+function slugifyPlayerName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/#/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+function getPlayerKey(player) {
+  return String(player?.discordId || player?.puuid || getDisplayName(player));
+}
+
+function playerSlug(player) {
+  if (player?.publicSlug) return String(player.publicSlug).toLowerCase();
+  const base = slugifyPlayerName(player?.registeredNickname || player?.nickname || getDisplayName(player));
+  if (base) return base;
+  const suffix = String(player?.discordId || '').slice(-6) || 'jogador';
+  return `jogador-${suffix}`;
+}
+
+function buildSlugMap(playersOrStats) {
+  const list = Array.isArray(playersOrStats)
+    ? playersOrStats
+    : Object.values(playersOrStats?.players || {});
+  const groups = new Map();
+  for (const player of list) {
+    const base = playerSlug(player);
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(player);
+  }
+  const map = new Map();
+  for (const player of list) {
+    if (player?.publicSlug) map.set(getPlayerKey(player), String(player.publicSlug).toLowerCase());
+  }
+  for (const [base, group] of groups) {
+    const unassigned = group.filter((player) => !player?.publicSlug);
+    if (unassigned.length === 0) continue;
+    if (unassigned.length === 1) {
+      map.set(getPlayerKey(unassigned[0]), base);
+      continue;
+    }
+    for (const player of unassigned) {
+      const suffix = String(player?.discordId || '').slice(-4) || String(player?.puuid || '').slice(-4) || 'x';
+      map.set(getPlayerKey(player), `${base}-${suffix}`);
+    }
+  }
+  return map;
+}
+
+// Slugs públicos são gravados uma vez no perfil. Assim mudanças futuras no
+// Riot ID não quebram links já compartilhados.
+function assignMissingPlayerSlugs(statsData) {
+  const players = Object.values(statsData?.players || {});
+  const used = new Set(players.map((player) => String(player.publicSlug || '').toLowerCase()).filter(Boolean));
+  let changed = false;
+  for (const player of players.filter((item) => !item.publicSlug)
+    .sort((a, b) => getPlayerKey(a).localeCompare(getPlayerKey(b)))) {
+    const base = slugifyPlayerName(player.registeredNickname || player.nickname || getDisplayName(player)) ||
+      `jogador-${String(player.discordId || player.puuid || 'x').slice(-6)}`;
+    let candidate = base;
+    if (used.has(candidate)) {
+      const id = String(player.discordId || player.puuid || 'x');
+      candidate = `${base}-${id.slice(-4)}`;
+      let suffix = 5;
+      while (used.has(candidate)) candidate = `${base}-${id.slice(-suffix++)}`;
+    }
+    player.publicSlug = candidate;
+    used.add(candidate);
+    changed = true;
+  }
+  return changed;
+}
+
+async function loadPlayerStatsWithSlugs() {
+  await ensureDataFiles();
+  return withQueueOperationLock('site:public-slugs', async () => {
+    const statsData = await loadPlayerStats();
+    if (assignMissingPlayerSlugs(statsData)) await savePlayerStats(statsData);
+    return statsData;
+  });
+}
+
+function resolvePlayerBySlug(statsData, slug) {
+  const wanted = String(slug || '').toLowerCase();
+  if (!wanted) return null;
+  const list = Object.values(statsData?.players || {});
+  const map = buildSlugMap(list);
+  for (const player of list) {
+    if (map.get(getPlayerKey(player)) === wanted) return { player, slug: wanted };
+  }
+  return null;
+}
+
 function getInitials(name) {
   const clean = getShortName(name).replace(/[^\p{L}\p{N} ]/gu, ' ').trim();
   const parts = clean.split(/\s+/).filter(Boolean);
@@ -124,13 +232,15 @@ function minutesSince(iso) {
   return Math.max(0, Math.round((Date.now() - date.getTime()) / 60000));
 }
 
-function buildPlayerCard(player, index) {
+function buildPlayerCard(player, index, slug = '') {
   const name = getDisplayName(player);
   const elo = getElo(player.baseMmr);
   const totalGames = safeNumber(player.totalGames);
   return {
     position: index + 1,
     discordId: String(player.discordId || ''),
+    slug,
+    profileUrl: slug ? `/jogador/${slug}` : '',
     name,
     shortName: getShortName(name),
     initials: getInitials(name),
@@ -160,14 +270,88 @@ function compareInfernalAchievements(a, b) {
   return String(getDisplayName(a)).localeCompare(String(getDisplayName(b)), 'pt-BR');
 }
 
-function buildRanking(statsData, seasonMeta) {
+function buildRanking(statsData, seasonMeta, seasonHistory = null) {
   const ranked = getRankedPlayersByMode(statsData, QUEUE_MODES.CLASSIC, null, seasonMeta);
-  const cards = ranked.map(buildPlayerCard);
+  const slugMap = buildSlugMap(statsData);
+  const cards = ranked.map((player, index) => buildPlayerCard(player, index, slugMap.get(getPlayerKey(player)) || ''));
   return {
     total: cards.length,
+    minGames: getMinGames(seasonMeta),
     podium: cards.slice(0, 3),
-    rest: cards.slice(3, 10)
+    rest: cards.slice(3, 10),
+    // Quem já jogou mas ainda não fechou o mínimo da temporada. Existe para o
+    // site nunca ficar vazio no início da temporada (o reset é intencional).
+    qualificacao: buildQualification(statsData, seasonMeta),
+    previousSeason: buildPreviousSeasonPodium(seasonHistory, slugMap)
   };
+}
+
+// Jogadores com 1..minGames-1 partidas no Classic, do maior para o menor placar.
+function buildQualification(statsData, seasonMeta) {
+  const minGames = getMinGames(seasonMeta);
+  const slugMap = buildSlugMap(statsData);
+  const players = Object.values(statsData?.players || {})
+    .map((player) => {
+      const modeStats = getModeStats(player, QUEUE_MODES.CLASSIC);
+      const wins = safeNumber(modeStats.customWins);
+      const losses = safeNumber(modeStats.customLosses);
+      const totalGames = wins + losses;
+      return {
+        ...player,
+        customWins: wins,
+        customLosses: losses,
+        totalGames,
+        customScore: getPureCustomScore(modeStats),
+        winRate: totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0
+      };
+    })
+    .filter((player) => player.totalGames > 0 && player.totalGames < minGames)
+    .sort((a, b) => b.customScore - a.customScore ||
+      b.totalGames - a.totalGames ||
+      String(getDisplayName(a)).localeCompare(String(getDisplayName(b)), 'pt-BR'));
+
+  return players.map((player, index) => ({
+    ...buildPlayerCard(player, index, slugMap.get(getPlayerKey(player)) || ''),
+    faltam: Math.max(0, minGames - player.totalGames),
+    minGames
+  }));
+}
+
+// Última temporada arquivada que ainda tem pódio Classic salvo.
+function buildPreviousSeasonPodium(seasonHistory, currentSlugMap = new Map()) {
+  const seasons = ensureArray(seasonHistory?.seasons);
+  for (let index = seasons.length - 1; index >= 0; index -= 1) {
+    const season = seasons[index] || {};
+    const top = ensureArray(season.topClassic);
+    if (top.length === 0) continue;
+    const slugMap = buildSlugMap(top);
+    return {
+      number: safeNumber(season.seasonNumber),
+      label: String(season.label || `Temporada #${safeNumber(season.seasonNumber)}`),
+      type: season.type === 'official' ? 'official' : 'testing',
+      endedLabel: formatDate(season.endedAt),
+      podium: top.slice(0, 3).map((player, position) => {
+        const key = getPlayerKey(player);
+        return buildPlayerCard(player, position, currentSlugMap.get(key) || slugMap.get(key) || '');
+      })
+    };
+  }
+  return null;
+}
+
+// Selo de apoiador no ranking (a lista de supporters vem dos cargos do Discord).
+function applySupporterBadges(ranking, supporters) {
+  if (!ranking || !Array.isArray(supporters) || supporters.length === 0) return ranking;
+  const tierByDiscordId = new Map(supporters.map((supporter) => [String(supporter.discordId), supporter.tier]));
+  const entries = [...ensureArray(ranking.podium), ...ensureArray(ranking.rest), ...ensureArray(ranking.qualificacao)];
+  if (ranking.previousSeason) entries.push(...ensureArray(ranking.previousSeason.podium));
+  for (const entry of entries) {
+    const tier = tierByDiscordId.get(String(entry.discordId));
+    if (!tier) continue;
+    entry.supporterTier = tier;
+    entry.supporterLabel = tier === 'lendario' ? '👑 Lendário' : '💜 Apoiador';
+  }
+  return ranking;
 }
 
 function buildSeasonAnnouncement(seasonMeta, now = new Date()) {
@@ -219,9 +403,12 @@ function buildPersonalDashboard(statsData, seasonMeta, discordId, stored) {
   const position = ranked.findIndex((player) => String(player.discordId) === String(discordId));
   const nextPlayer = position > 0 ? ranked[position - 1] : null;
   const points = getPureCustomScore(modeStats);
-  const minGames = seasonMeta?.phase === 'official' ? 10 : 5;
+  const minGames = getMinGames(seasonMeta);
+  const slug = buildSlugMap(statsData).get(getPlayerKey(stored)) || '';
   return {
     nickname: getShortName(getDisplayName(stored)),
+    slug,
+    profileUrl: slug ? `/jogador/${slug}` : '',
     points,
     wins,
     losses,
@@ -404,6 +591,56 @@ function buildRecentMatches(systemMeta) {
     }));
 }
 
+function buildLatestMvpSpotlight(systemMeta) {
+  const matches = ensureArray(systemMeta.recentVictories)
+    .filter((match) => match?.mvpPlayer?.discordId && match.mvpFinalizedAt)
+    .sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0));
+  if (!matches.length) return [];
+
+  const latest = matches[0];
+  const latestTime = new Date(latest.finishedAt || 0).getTime();
+  const paired = matches.filter((match) => {
+    const at = new Date(match.finishedAt || 0).getTime();
+    return at > 0 && latestTime > 0 && latestTime - at <= 6 * 60 * 60 * 1000 &&
+      String(match.mode || '') === String(latest.mode || '') &&
+      String(match.format || '') === String(latest.format || '') &&
+      ['A', 'B'].includes(String(match.letter || 'A').toUpperCase());
+  });
+
+  const byRoom = new Map();
+  for (const match of paired) {
+    const letter = String(match.letter || 'A').toUpperCase();
+    if (!byRoom.has(letter)) byRoom.set(letter, match);
+  }
+  return [...byRoom.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([letter, match]) => {
+      const player = match.mvpPlayer;
+      const name = String(player.nickname || 'Jogador');
+      return {
+        letter,
+        discordId: String(player.discordId || ''),
+        name,
+        shortName: getShortName(name),
+        initials: getInitials(name),
+        hue: getAvatarHue(player.discordId),
+        avatarUrl: null,
+        matchLabel: `Sala ${letter}`,
+        finishedLabel: formatDate(match.finishedAt),
+        matchId: String(match.matchId || '')
+      };
+    });
+}
+
+async function getLatestMvpPlayers() {
+  await ensureDataFiles();
+  const systemMeta = await loadSystemMeta();
+  const players = buildLatestMvpSpotlight(systemMeta);
+  const avatarMap = await getAvatarMap(players.map((player) => player.discordId));
+  attachAvatars(players, avatarMap);
+  return players;
+}
+
 function buildTicker({ ranking, counters, recentMatches, seasonMeta, leader, dueloTop, convitesTop }) {
   const items = [];
   if (leader) items.push(`LÍDER: ${leader.shortName.toUpperCase()} · ${leader.points} PTS`);
@@ -517,36 +754,41 @@ function buildTemporadaTop3(statsData, systemMeta, seasonMeta) {
 async function getSiteViewModel(options = {}) {
   await ensureDataFiles();
 
-  const [statsData, queueData, currentMatchData, seasonMeta, systemMeta] = await Promise.all([
-    loadPlayerStats(),
+  const [statsData, queueData, currentMatchData, seasonMeta, systemMeta, seasonHistory] = await Promise.all([
+    loadPlayerStatsWithSlugs(),
     loadQueue(),
     loadCurrentMatch(),
     loadSeasonMeta(),
-    loadSystemMeta()
+    loadSystemMeta(),
+    loadSeasonHistory().catch(() => ({ seasons: [] }))
   ]);
   const config = require('../config.json');
   const siteConfig = { ...SITE_DEFAULTS, ...(config.site || {}) };
 
-  const ranking = buildRanking(statsData, seasonMeta);
+  const ranking = buildRanking(statsData, seasonMeta, seasonHistory);
   const counters = buildCounters(statsData, systemMeta, ranking.total);
   const recentMatches = buildRecentMatches(systemMeta);
+  const latestMvpPlayers = buildLatestMvpSpotlight(systemMeta);
   const live = buildLiveState(currentMatchData, statsData);
   const lobbies = buildLobbies(queueData);
   const highlights = buildHighlights(statsData);
-  const supporters = await buildSupporters();
+  const guild = await loadGuildSnapshot();
+  const supporters = buildSupportersFrom(guild);
+  applySupporterBadges(ranking, supporters);
+  const boosters = buildBoostersFrom(guild);
   const dueloTop = buildDueloTop(systemMeta, statsData, seasonMeta);
   const convitesTop = buildConvitesTop(systemMeta, statsData);
   const temporada = buildTemporadaTop3(statsData, systemMeta, seasonMeta);
 
   // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
   const avatarIds = [
-    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
+    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
       .flat(2)
       .map((entry) => entry?.discordId),
     ...playersAvatarCandidates(statsData, currentMatchData)
   ];
   const avatarMap = await getAvatarMap(avatarIds);
-  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), highlights, supporters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
+  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
 
@@ -588,10 +830,26 @@ async function getSiteViewModel(options = {}) {
   }
 
   return {
+    page: {
+      title: `${siteConfig.name} — Inhouse de League of Legends`,
+      description: 'Custom 5x5 todo dia: fila no Discord, times equilibrados pelo elo, MVP e ranking. Entra e joga com a gente.',
+      ogTitle: `${siteConfig.name} · Inhouse de LOL`,
+      ogDescription: 'Partidas 5v5 todo dia. Fila no Discord, times equilibrados, MVP e ranking.',
+      ogImagePath: '/assets/caps/' + encodeURIComponent(String(siteConfig.heroImage).replace(/^IMAGENS\//, '')),
+      canonicalPath: '/',
+      type: 'website',
+      jsonLd: stringifyJsonLd(buildOrganizationJsonLd({
+        name: siteConfig.name,
+        inviteUrl: siteConfig.inviteUrl,
+        logoUrl: '/assets/caps/' + encodeURIComponent(String(siteConfig.logoImage).replace(/^IMAGENS\//, ''))
+      }))
+    },
     site: {
       name: siteConfig.name,
       tagline: siteConfig.tagline,
-      inviteUrl: siteConfig.inviteUrl,
+      publicUrl: String(siteConfig.publicUrl || '').replace(/\/+$/, ''),
+      inviteUrl: withTracking(siteConfig.inviteUrl),
+      inviteTrackedUrl: '/ir/discord',
       lobbyChannelUrl: siteConfig.lobbyChannelId && siteConfig.guildId
         ? `https://discord.com/channels/${siteConfig.guildId}/${siteConfig.lobbyChannelId}`
         : siteConfig.inviteUrl,
@@ -617,6 +875,7 @@ async function getSiteViewModel(options = {}) {
     ranking,
     highlights,
     recentMatches,
+    latestMvpPlayers,
     dueloTop,
     convitesTop,
     convitesMesLabel: monthLabelPT(),
@@ -627,7 +886,14 @@ async function getSiteViewModel(options = {}) {
       apoiadorPreco: safeNumber(config.clubePagamentos?.apoiador?.preco, 9.99).toFixed(2).replace('.', ','),
       lendarioPreco: safeNumber(config.clubePagamentos?.lendario?.preco, 14.9).toFixed(2).replace('.', ',')
     },
-    supporters
+    inviteMeta: {
+      thresholds: RECRUIT_THRESHOLDS,
+      premium: RECRUIT_THRESHOLDS[RECRUIT_THRESHOLDS.length - 1],
+      recruiter: 3,
+      destaque: 5
+    },
+    supporters,
+    boosters
   };
 }
 
@@ -694,22 +960,24 @@ function playersAvatarCandidates(statsData, currentMatchData) {
   return ids;
 }
 
-// ─── Apoiadores (Clube VIP) — lê os cargos do servidor via REST ───
+// ─── Cargos do servidor (Apoiadores + Boosters) — lê via REST uma vez por hora ───
 const SUPPORTER_ROLES = [
   { roleName: '👑 Lendário', tier: 'lendario' },
   { roleName: '💜 Apoiador', tier: 'apoiador' }
 ];
 const TIER_ORDER = { lendario: 0, apoiador: 1 };
-const SUPPORTERS_CACHE_TTL_MS = 60 * 60 * 1000;
-const supportersCache = { data: null, at: 0 };
+const GUILD_CACHE_TTL_MS = 60 * 60 * 1000;
+const guildCache = { data: null, at: 0 };
 
-async function buildSupporters() {
+// Uma única leitura de roles + members alimenta apoiadores e boosters (Nitro),
+// evitando duas chamadas à API do Discord por render.
+async function loadGuildSnapshot() {
   const guildId = String(require('../config.json').site?.guildId || '');
   const token = process.env.DISCORD_TOKEN;
-  if (!guildId || !token) return [];
+  if (!guildId || !token) return { roles: [], members: [] };
   const now = Date.now();
-  if (supportersCache.data && now - supportersCache.at < SUPPORTERS_CACHE_TTL_MS) {
-    return supportersCache.data;
+  if (guildCache.data && now - guildCache.at < GUILD_CACHE_TTL_MS) {
+    return guildCache.data;
   }
   try {
     const headers = { Authorization: `Bot ${token}` };
@@ -719,36 +987,71 @@ async function buildSupporters() {
     ]);
     if (!rolesRes.ok) throw new Error(`roles HTTP ${rolesRes.status}`);
     if (!membersRes.ok) throw new Error(`members HTTP ${membersRes.status}`);
-    const roles = await rolesRes.json();
-    const roleIds = SUPPORTER_ROLES
-      .map(({ roleName, tier }) => ({ tier, id: (roles.find((role) => role.name === roleName) || {}).id }))
-      .filter((entry) => entry.id);
-    const members = await membersRes.json();
-    const out = [];
-    for (const member of members) {
-      for (const { tier, id } of roleIds) {
-        if (!Array.isArray(member.roles) || !member.roles.includes(id)) continue;
-        const user = member.user || {};
-        out.push({
-          discordId: String(user.id || ''),
-          name: member.nick || user.global_name || user.username || 'Apoiador',
-          shortName: getShortName(member.nick || user.global_name || user.username || 'Apoiador'),
-          initials: getInitials(member.nick || user.global_name || user.username || 'Apoiador'),
-          hue: getAvatarHue(user.id),
-          avatarUrl: discordAvatarFromUser(user),
-          tier
-        });
-        break;
-      }
-    }
-    out.sort((a, b) => (TIER_ORDER[a.tier] - TIER_ORDER[b.tier]) || a.name.localeCompare(b.name, 'pt-BR'));
-    supportersCache.data = out;
-    supportersCache.at = now;
-    return out;
+    const [roles, members] = await Promise.all([rolesRes.json(), membersRes.json()]);
+    const data = { roles: ensureArray(roles), members: ensureArray(members) };
+    guildCache.data = data;
+    guildCache.at = now;
+    return data;
   } catch (error) {
-    console.warn('[SITE] Apoiadores indisponiveis:', error.message);
-    return supportersCache.data || [];
+    console.warn('[SITE] Cargos do servidor indisponiveis:', error.message);
+    return guildCache.data || { roles: [], members: [] };
   }
+}
+
+function buildSupportersFrom(snapshot) {
+  const roles = ensureArray(snapshot?.roles);
+  const members = ensureArray(snapshot?.members);
+  const roleIds = SUPPORTER_ROLES
+    .map(({ roleName, tier }) => ({ tier, id: (roles.find((role) => role.name === roleName) || {}).id }))
+    .filter((entry) => entry.id);
+  const out = [];
+  for (const member of members) {
+    for (const { tier, id } of roleIds) {
+      if (!Array.isArray(member.roles) || !member.roles.includes(id)) continue;
+      const user = member.user || {};
+      out.push({
+        discordId: String(user.id || ''),
+        name: member.nick || user.global_name || user.username || 'Apoiador',
+        shortName: getShortName(member.nick || user.global_name || user.username || 'Apoiador'),
+        initials: getInitials(member.nick || user.global_name || user.username || 'Apoiador'),
+        hue: getAvatarHue(user.id),
+        avatarUrl: discordAvatarFromUser(user),
+        tier
+      });
+      break;
+    }
+  }
+  out.sort((a, b) => (TIER_ORDER[a.tier] - TIER_ORDER[b.tier]) || a.name.localeCompare(b.name, 'pt-BR'));
+  return out;
+}
+
+async function buildSupporters() {
+  return buildSupportersFrom(await loadGuildSnapshot());
+}
+
+// Nitro Boost: `premium_since` vem no payload REST de membros (snake_case).
+function buildBoostersFrom(snapshot) {
+  return ensureArray(snapshot?.members)
+    .filter((member) => member?.premium_since)
+    .map((member) => {
+      const user = member.user || {};
+      const name = member.nick || user.global_name || user.username || 'Booster';
+      return {
+        discordId: String(user.id || ''),
+        name,
+        shortName: getShortName(name),
+        initials: getInitials(name),
+        hue: getAvatarHue(user.id),
+        avatarUrl: discordAvatarFromUser(user),
+        since: member.premium_since,
+        sinceLabel: formatDate(member.premium_since)
+      };
+    })
+    .sort((a, b) => new Date(a.since) - new Date(b.since) || a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+async function buildBoosters() {
+  return buildBoostersFrom(await loadGuildSnapshot());
 }
 
 // ─── Busca de perfil (barrinha do site) ───
@@ -765,7 +1068,7 @@ function scorePlayerAgainstQuery(player, query) {
   return 0;
 }
 
-function buildProfileEntry(player, info = null) {
+function buildProfileEntry(player, info = null, slug = '') {
   const name = getDisplayName(player);
   const elo = getElo(player.baseMmr);
   const classic = player.modes?.classic || {};
@@ -775,6 +1078,8 @@ function buildProfileEntry(player, info = null) {
   return {
     nickname: name,
     riotTag: String(player.registeredNickname || player.nickname || name),
+    slug,
+    url: slug ? `/jogador/${slug}` : '',
     discordId: String(player.discordId || ''),
     linked: Boolean(player.discordId),
     discordUsername: info?.username || player.discordUsername || '',
@@ -811,7 +1116,12 @@ function searchPlayerProfiles(statsData, query, avatarMap = new Map()) {
   scored.sort((a, b) => b.score - a.score ||
     getPureCustomScore(b.player.modes?.classic) - getPureCustomScore(a.player.modes?.classic) ||
     String(getDisplayName(a.player)).localeCompare(String(getDisplayName(b.player)), 'pt-BR'));
-  const results = scored.slice(0, 6).map(({ player }) => buildProfileEntry(player, avatarMap.get(String(player.discordId || ''))));
+  const slugMap = buildSlugMap(statsData);
+  const results = scored.slice(0, 6).map(({ player }) => buildProfileEntry(
+    player,
+    avatarMap.get(String(player.discordId || '')),
+    slugMap.get(getPlayerKey(player)) || ''
+  ));
   const bestPuuid = scored.length ? String(scored[0].player.puuid || '') : null;
   return { query: q, results, count: results.length, bestPuuid };
 }
@@ -871,17 +1181,22 @@ function serializeRiotInsights(insights, riotTag) {
 }
 
 // Teto de tempo para promises que podem pendurar (DNS SRV do provedor é instável).
+// O timer é unref'd e cancelado quando a promise termina antes (não segura o processo).
 function comTimeout(promise, ms, mensagem = 'timeout') {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(mensagem)), ms))
-  ]);
+  let timer = null;
+  const alarme = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(mensagem)), ms);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([promise, alarme]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 // Endpoint do site: busca + avatares + insights da Riot (do melhor resultado) em um passe.
 async function searchProfile(query) {
   await ensureDataFiles();
-  const statsData = await comTimeout(loadPlayerStats(), 20000, 'banco_indisponivel');
+  const statsData = await comTimeout(loadPlayerStatsWithSlugs(), 20000, 'banco_indisponivel');
   const matches = searchPlayerProfiles(statsData, query, new Map());
   const avatarMap = await getAvatarMap(matches.results.map((entry) => entry.discordId));
   for (const entry of matches.results) {
@@ -903,6 +1218,507 @@ async function searchProfile(query) {
     } catch { /* sem insights da Riot, segue com os dados CAPS */ }
   }
   return matches;
+}
+
+// ─── Chrome comum, SEO e páginas reais ───
+function withTracking(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    parsed.searchParams.set('utm_source', 'site');
+    parsed.searchParams.set('utm_medium', 'cta');
+    parsed.searchParams.set('utm_campaign', 'discord');
+    return parsed.toString();
+  } catch {
+    return raw;
+  }
+}
+
+function normalizeBaseUrl(baseUrl) {
+  return String(baseUrl || '').trim().replace(/\/+$/, '');
+}
+
+function absoluteUrl(baseUrl, pathname) {
+  const base = normalizeBaseUrl(baseUrl);
+  const path = String(pathname || '/');
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// Escapa `<` e separadores Unicode para poder embutir JSON-LD em <script>.
+function stringifyJsonLd(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function buildRobotsTxt(baseUrl = '') {
+  const lines = [
+    'User-agent: *',
+    'Allow: /',
+    ''
+  ];
+  const base = normalizeBaseUrl(baseUrl);
+  if (base) lines.push(`Sitemap: ${absoluteUrl(base, '/sitemap.xml')}`);
+  return `${lines.join('\n')}\n`;
+}
+
+const STATIC_SITEMAP_PATHS = ['/', '/como-jogar', '/o-que-e-inhouse', '/temporadas'];
+
+function buildSitemapXml({ baseUrl = '', playerSlugs = [], lastmod = '' } = {}) {
+  const seen = new Set();
+  const entries = [];
+  for (const pathname of [...STATIC_SITEMAP_PATHS, ...playerSlugs.map((slug) => `/jogador/${slug}`)]) {
+    if (seen.has(pathname)) continue;
+    seen.add(pathname);
+    entries.push(`  <url><loc>${escapeXml(absoluteUrl(baseUrl, pathname))}</loc>${lastmod ? `<lastmod>${escapeXml(lastmod)}</lastmod>` : ''}</url>`);
+  }
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...entries,
+    '</urlset>',
+    ''
+  ].join('\n');
+}
+
+function buildOrganizationJsonLd({ name, inviteUrl, logoUrl, baseUrl = '' } = {}) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: String(name || 'CAPS ARENA'),
+    url: absoluteUrl(baseUrl, '/'),
+    logo: logoUrl ? absoluteUrl(baseUrl, logoUrl) : undefined,
+    sameAs: [inviteUrl, 'https://www.twitch.tv/capsarenatv'].filter(Boolean)
+  };
+}
+
+function buildPersonJsonLd(profile, { baseUrl = '', siteName = 'CAPS ARENA' } = {}) {
+  const player = profile?.player || {};
+  const position = safeNumber(profile?.position);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: String(player.nickname || 'Jogador'),
+    alternateName: String(player.riotTag || ''),
+    url: absoluteUrl(baseUrl, profile?.canonicalPath || '/'),
+    image: player.avatarUrl || undefined,
+    description: `Jogador de inhouse da ${siteName}: ${player.points ?? 0} pontos, ${player.winRate ?? 0}% de winrate no Classic.`,
+    memberOf: {
+      '@type': 'Organization',
+      name: siteName
+    },
+    interactionStatistic: {
+      '@type': 'InteractionCounter',
+      interactionType: 'https://schema.org/PlayAction',
+      userInteractionCount: safeNumber(player.totalGames)
+    },
+    award: position > 0 ? `#${position} no ranking Classic` : undefined
+  };
+}
+
+function getSiteChrome() {
+  const config = require('../config.json');
+  const siteConfig = { ...SITE_DEFAULTS, ...(config.site || {}) };
+  return {
+    name: siteConfig.name,
+    tagline: siteConfig.tagline,
+    publicUrl: normalizeBaseUrl(siteConfig.publicUrl),
+    inviteUrl: withTracking(siteConfig.inviteUrl),
+    inviteTrackedUrl: '/ir/discord',
+    lobbyChannelUrl: siteConfig.lobbyChannelId && siteConfig.guildId
+      ? `https://discord.com/channels/${siteConfig.guildId}/${siteConfig.lobbyChannelId}`
+      : siteConfig.inviteUrl,
+    twitchUrl: siteConfig.twitchUrl,
+    whatsappUrl: String(config.social?.links?.whatsapp || ''),
+    instagramUrl: String(config.social?.links?.instagram || ''),
+    panelUrl: '',
+    cssVersion: SITE_CSS_VERSION,
+    logoUrl: `/assets/caps/${encodeURIComponent(siteConfig.logoImage.replace(/^IMAGENS\//, ''))}`,
+    heroUrl: `/assets/caps/${encodeURIComponent(siteConfig.heroImage.replace(/^IMAGENS\//, ''))}`
+  };
+}
+
+// Partidas recentes do jogador, com V/D por partida.
+function buildPlayerRecentMatches(systemMeta, discordId, limit = 5) {
+  const id = String(discordId || '');
+  if (!id) return [];
+  return ensureArray(systemMeta?.recentVictories)
+    .filter((match) => [...ensureArray(match?.teamOne), ...ensureArray(match?.teamTwo)]
+      .some((player) => String(player?.discordId || '') === id))
+    .sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0))
+    .slice(0, limit)
+    .map((match, index) => {
+      const inTeamOne = ensureArray(match.teamOne).some((player) => String(player?.discordId || '') === id);
+      const ownTeam = inTeamOne ? '1' : '2';
+      const winnerTeam = String(match.winnerTeam || '1');
+      const teamOne = ensureArray(match.teamOne);
+      const teamTwo = ensureArray(match.teamTwo);
+      const own = inTeamOne ? teamOne : teamTwo;
+      const rival = inTeamOne ? teamTwo : teamOne;
+      return {
+        key: `${match.matchId || 'partida'}-${match.finishedAt || index}`,
+        letter: match.letter || 'A',
+        modeLabel: getModeLabel(match.mode, match.format),
+        finishedLabel: formatDate(match.finishedAt),
+        result: ownTeam === winnerTeam ? 'V' : 'D',
+        resultLabel: ownTeam === winnerTeam ? 'Vitória' : 'Derrota',
+        score: ownTeam === winnerTeam ? '1-0' : '0-1',
+        teamName: ownTeam === '1' ? 'Time azul' : 'Time vermelho',
+        own: own.map((player) => getShortName(getDisplayName(player))),
+        rival: rival.map((player) => getShortName(getDisplayName(player)))
+      };
+    });
+}
+
+function withFallback(promise, ms, fallback) {
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+  ]);
+}
+
+async function getPlayerProfileBySlug(slug) {
+  await ensureDataFiles();
+  const [statsData, seasonMeta, systemMeta] = await Promise.all([
+    loadPlayerStatsWithSlugs(),
+    loadSeasonMeta(),
+    loadSystemMeta()
+  ]);
+  const found = resolvePlayerBySlug(statsData, slug);
+  if (!found) return null;
+
+  const { player } = found;
+  const avatarMap = await getAvatarMap([player.discordId]);
+  const entry = buildProfileEntry(player, avatarMap.get(String(player.discordId || '')), found.slug);
+  const ranked = getRankedPlayersByMode(statsData, QUEUE_MODES.CLASSIC, null, seasonMeta);
+  const rankedIndex = ranked.findIndex((candidate) => String(candidate.discordId) === String(player.discordId));
+  const minGames = getMinGames(seasonMeta);
+  const qualification = buildQualification(statsData, seasonMeta);
+  const qualIndex = qualification.findIndex((candidate) => String(candidate.discordId) === String(player.discordId));
+  const guildSnapshot = await withFallback(loadGuildSnapshot(), 2500, { roles: [], members: [] });
+  const supporters = buildSupportersFrom(guildSnapshot);
+  const supporter = supporters.find((item) => String(item.discordId) === String(player.discordId)) || null;
+  const booster = buildBoostersFrom(guildSnapshot).find((item) => String(item.discordId) === String(player.discordId)) || null;
+  const recentMatches = buildPlayerRecentMatches(systemMeta, player.discordId);
+  const site = getSiteChrome();
+  const canonicalPath = `/jogador/${found.slug}`;
+  const model = {
+    player: entry,
+    slug: found.slug,
+    canonicalPath,
+    season: {
+      number: safeNumber(seasonMeta.currentSeason),
+      phaseLabel: seasonMeta.phase === 'official' ? 'Temporada Oficial' : 'Fase de Testes'
+    },
+    position: rankedIndex >= 0 ? rankedIndex + 1 : null,
+    totalRanked: ranked.length,
+    qualificationPosition: qualIndex >= 0 ? qualIndex + 1 : null,
+    minGames,
+    gamesMissing: Math.max(0, minGames - entry.totalGames),
+    supporterTier: supporter?.tier || '',
+    supporterLabel: supporter ? (supporter.tier === 'lendario' ? '👑 Lendário' : '💜 Apoiador') : '',
+    isBooster: Boolean(booster),
+    boosterSinceLabel: booster?.sinceLabel || '',
+    recentMatches,
+    site
+  };
+  model.page = {
+    title: `${entry.nickname} — perfil e ranking | ${site.name}`,
+    description: `${entry.nickname} (${entry.riotTag}): ${entry.points} pontos, ${entry.winRate}% de winrate e ${entry.totalGames} partidas no Classic da ${site.name}.`,
+    ogTitle: `${entry.nickname} · ${entry.points} pontos`,
+    ogDescription: `${entry.winRate}% de winrate · ${entry.wins}V-${entry.losses}D · ${entry.eloLabel}`,
+    ogImagePath: `/og/jogador/${found.slug}.png`,
+    canonicalPath,
+    type: 'profile',
+    jsonLd: stringifyJsonLd(buildPersonJsonLd(model, { baseUrl: site.publicUrl, siteName: site.name }))
+  };
+  return model;
+}
+
+// ─── Páginas de conteúdo (indexáveis) ───
+const CONTENT_PAGES = {
+  'como-jogar': {
+    eyebrow: 'Guia do jogador',
+    title: 'Como jogar na CAPS Arena — inhouse de League of Legends',
+    description: 'Passo a passo para entrar na fila do inhouse de LOL da CAPS Arena: cadastro, lobby, times equilibrados, resultado e ranking.',
+    heading: 'Como jogar na Arena',
+    intro: 'Da fila ao Rift em cinco passos. Se você sabe jogar League of Legends, o resto é com a gente.',
+    sections: [
+      {
+        title: '1. Entre no Discord',
+        body: ['Todo o inhouse acontece no nosso servidor. Entre pelo convite, leia as regras e apresente-se no canal de boas-vindas.'],
+        action: 'invite'
+      },
+      {
+        title: '2. Faça o cadastro',
+        body: ['No canal de comandos, use <code>!cadastrar Nick#TAG</code> com o seu Riot ID. É esse nick que aparece no ranking, no perfil e nas estatísticas.'],
+        list: ['Sem cadastro você não entra na fila.', 'Use exatamente o nick da sua conta principal — smurfs são barrados.']
+      },
+      {
+        title: '3. Entre na fila',
+        body: ['Entre no canal de voz <b>Lobby Classic</b> e digite <code>!entrar</code> no chat. O bot move você para a sala certa e avisa quando a partida fecha.'],
+        list: ['10 jogadores fecham a partida.', 'O bot divide os times pelo elo de cada um.', 'As calls são criadas automaticamente.']
+      },
+      {
+        title: '4. Jogue e vote no resultado',
+        body: ['Cada sala tem seu canal de voz. Ao terminar, o resultado é votado no painel do Discord e confirmado pela maioria.'],
+        list: ['Vitória soma pontos no ranking.', 'Derrota desconta — o placar é sempre transparente.', 'O MVP da partida é eleito pelos próprios jogadores.']
+      },
+      {
+        title: '5. Suba no ranking',
+        body: ['São 10 partidas para entrar na classificação oficial. A cada virada de temporada o ranking zera e todos recomeçam juntos — quem joga primeiro sai na frente.'],
+        list: ['5 vitórias seguidas desbloqueiam o cargo 🔥 INFERNAL.', 'O 1º lugar do Classic usa o cargo de TOP 1 CLASSIC no Discord.', 'O perfil público mostra pontos, winrate, MVPs e últimas partidas.']
+      }
+    ]
+  },
+  'o-que-e-inhouse': {
+    eyebrow: 'Glossário',
+    title: 'O que é inhouse? | CAPS Arena',
+    description: 'Inhouse é a partida 5x5 organizada pela própria comunidade, com times equilibrados e ranking. Entenda como funciona na CAPS Arena.',
+    heading: 'O que é inhouse?',
+    intro: 'Inhouse é o oposto do solo queue: a comunidade organiza a partida, equilibra os times e acompanha o resultado.',
+    sections: [
+      {
+        title: 'Uma partida da comunidade, para a comunidade',
+        body: [
+          'No inhouse, ninguém depende do matchmaking da Riot nem de fila aleatória. Os jogadores entram num lobby, o bot monta dois times de cinco com elo parecido e a partida acontece em canal de voz próprio.',
+          'O resultado é votado pelos participantes e registrado pelo bot. Isso gera ranking, histórico, MVPs e cargos.'
+        ]
+      },
+      {
+        title: 'Por que jogar inhouse?',
+        body: [],
+        list: [
+          'Times equilibrados: o objetivo é jogo disputado, não stomp.',
+          'Sem toxidez de solo queue: regras claras e moderação ativa.',
+          'Progressão visível: pontos, winrate, sequências, MVPs e INFERNAL.',
+          'Horário fixo: todo dia tem fila, com pico à noite.',
+          'Comunidade: você conhece os mesmos jogadores e cria rivalidade saudável.'
+        ]
+      },
+      {
+        title: 'Inhouse x solo queue',
+        body: [
+          'O solo queue mede o seu elo individual na Riot. O inhouse mede o seu desempenho dentro da Arena: pontos por vitória, bônus de MVP, penalidade por derrota e sequências. São métricas diferentes — e o ranking da Arena é o que vale aqui.'
+        ]
+      },
+      {
+        title: 'Como começar',
+        body: ['Entre no Discord, faça <code>!cadastrar Nick#TAG</code> e digite <code>!entrar</code> no Lobby Classic. Em menos de cinco minutos você está na fila.'],
+        action: 'invite'
+      }
+    ]
+  },
+  'temporadas': {
+    eyebrow: 'Histórico',
+    title: 'Temporadas e pódios | CAPS Arena',
+    description: 'Histórico das temporadas do inhouse da CAPS Arena: pódios finais, campeões do Classic e quando o ranking zera.',
+    heading: 'Temporadas da Arena',
+    intro: 'Cada temporada dura um mês. No dia 1º o ranking zera, mas o pódio final fica registrado para sempre aqui.',
+    sections: [
+      {
+        title: 'Como funciona a temporada',
+        body: [
+          'A temporada oficial dura um mês. A classificação é zerada na virada, junto com sequências e conquistas da temporada. O histórico completo — incluindo o pódio final — é arquivado e aparece nesta página.',
+          'Quem ainda não completou o mínimo de 10 partidas aparece na lista de qualificação da home, com quantas partidas faltam para entrar no ranking.'
+        ]
+      }
+    ]
+  }
+};
+
+function mapSeasonPodium(season) {
+  const top = ensureArray(season?.topClassic);
+  if (top.length === 0) return null;
+  const slugMap = buildSlugMap(top);
+  return {
+    number: safeNumber(season.seasonNumber),
+    label: String(season.label || `Temporada #${safeNumber(season.seasonNumber)}`),
+    type: season.type === 'official' ? 'official' : 'testing',
+    endedLabel: formatDate(season.endedAt),
+    podium: top.slice(0, 3).map((player, position) => buildPlayerCard(player, position, slugMap.get(getPlayerKey(player)) || ''))
+  };
+}
+
+function buildSeasonArchiveList(seasonHistory) {
+  return ensureArray(seasonHistory?.seasons)
+    .slice()
+    .reverse()
+    .map(mapSeasonPodium)
+    .filter(Boolean);
+}
+
+async function getContentPageViewModel(key) {
+  const content = CONTENT_PAGES[key];
+  if (!content) return null;
+  const site = getSiteChrome();
+  const model = {
+    content,
+    site,
+    session: { logged: false, username: '', avatarUrl: '', saldo: null },
+    oauthConfigured: false,
+    currentSeason: null,
+    temporadas: [],
+    page: {
+      title: content.title,
+      description: content.description,
+      ogTitle: `${content.heading} · ${site.name}`,
+      ogDescription: content.description,
+      ogImagePath: site.heroUrl,
+      canonicalPath: `/${key}`,
+      type: 'article',
+      jsonLd: stringifyJsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: content.heading,
+        description: content.description,
+        inLanguage: 'pt-BR',
+        author: { '@type': 'Organization', name: site.name }
+      })
+    }
+  };
+  if (key === 'temporadas') {
+    try {
+      const [seasonHistory, seasonMeta] = await Promise.all([loadSeasonHistory(), loadSeasonMeta()]);
+      model.temporadas = buildSeasonArchiveList(seasonHistory);
+      model.currentSeason = {
+        number: safeNumber(seasonMeta.currentSeason),
+        phaseLabel: seasonMeta.phase === 'official' ? 'Temporada Oficial' : 'Fase de Testes',
+        startedLabel: formatDate(seasonMeta.startedAt)
+      };
+    } catch {
+      model.temporadas = [];
+    }
+  }
+  return model;
+}
+
+async function listPlayerSlugs() {
+  await ensureDataFiles();
+  const statsData = await loadPlayerStatsWithSlugs();
+  return [...new Set(buildSlugMap(statsData).values())].sort();
+}
+
+// ─── OG image do perfil (1200x630, cacheada na rota) ───
+function buildOgImageModel(profile) {
+  const player = profile?.player || {};
+  return {
+    name: String(player.nickname || 'Jogador'),
+    tag: String(player.riotTag || ''),
+    points: safeNumber(player.points),
+    winRate: safeNumber(player.winRate),
+    record: `${safeNumber(player.wins)}V-${safeNumber(player.losses)}D`,
+    elo: player.hasElo ? String(player.eloLabel || '') : 'Sem elo',
+    position: safeNumber(profile?.position) > 0 ? `#${profile.position}` : 'Em qualificação',
+    season: safeNumber(profile?.season?.number),
+    initials: getInitials(player.nickname || 'Jogador')
+  };
+}
+
+async function renderPlayerOgImage(profile) {
+  const model = buildOgImageModel(profile);
+  const { createCanvas } = require('@napi-rs/canvas');
+  const width = 1200;
+  const height = 630;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, width, height);
+  bg.addColorStop(0, '#0b0b12');
+  bg.addColorStop(1, '#16131c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = 'rgba(216, 182, 110, 0.18)';
+  ctx.lineWidth = 2;
+  for (let i = -200; i < width; i += 90) {
+    ctx.beginPath();
+    ctx.moveTo(i, height);
+    ctx.lineTo(i + 320, 0);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#d8b66e';
+  ctx.fillRect(56, 52, 6, 44);
+  ctx.fillStyle = 'rgba(255,255,255,0.62)';
+  ctx.font = '600 22px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillText('CAPS ARENA  ·  INHOUSE DE LEAGUE OF LEGENDS', 82, 82);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.beginPath();
+  ctx.arc(1010, 112, 64, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e9c46a';
+  ctx.font = '700 42px "DejaVu Sans", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(model.initials, 1010, 127);
+  ctx.textAlign = 'left';
+
+  let nameSize = 76;
+  ctx.font = `700 ${nameSize}px "DejaVu Sans", Arial, sans-serif`;
+  while (nameSize > 40 && ctx.measureText(model.name).width > 900) {
+    nameSize -= 4;
+    ctx.font = `700 ${nameSize}px "DejaVu Sans", Arial, sans-serif`;
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(model.name, 60, 250);
+
+  ctx.font = '400 26px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillText(model.tag, 60, 296);
+
+  ctx.font = '600 20px "DejaVu Sans", Arial, sans-serif';
+  ctx.fillStyle = '#e9c46a';
+  ctx.fillText(`${model.position}  ·  TEMPORADA ${model.season || '—'}`, 60, 344);
+
+  const stats = [
+    ['PONTOS', String(model.points)],
+    ['WINRATE', `${model.winRate}%`],
+    ['V-D', model.record],
+    ['ELO', model.elo]
+  ];
+  const boxWidth = 255;
+  const boxGap = 20;
+  stats.forEach(([label, value], index) => {
+    const x = 60 + index * (boxWidth + boxGap);
+    const y = 410;
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, boxWidth, 150, 18);
+    else ctx.rect(x, y, boxWidth, 150);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.font = '600 16px "DejaVu Sans", Arial, sans-serif';
+    ctx.fillText(label, x + 22, y + 40);
+
+    let valueSize = 34;
+    ctx.font = `700 ${valueSize}px "DejaVu Sans", Arial, sans-serif`;
+    while (valueSize > 20 && ctx.measureText(value).width > boxWidth - 40) {
+      valueSize -= 2;
+      ctx.font = `700 ${valueSize}px "DejaVu Sans", Arial, sans-serif`;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(value, x + 22, y + 108);
+  });
+
+  return canvas.encode('png');
 }
 
 // ─── Bolão do site: palpites da partida ao vivo ───
@@ -1038,9 +1854,11 @@ async function placeBet({ discordId, matchId, time }) {
 
 module.exports = {
   getSiteViewModel,
+  getSiteChrome,
   getElo,
   getInitials,
   getDisplayName,
+  getShortName,
   compareInfernalAchievements,
   searchPlayerProfiles,
   searchProfile,
@@ -1055,5 +1873,36 @@ module.exports = {
   validateBetRules,
   buildLivePalpites,
   placeBet,
-  getPlayerSaldo
+  getPlayerSaldo,
+  getLatestMvpPlayers,
+  // Vitrine / perfil / SEO
+  MIN_GAMES_OFFICIAL,
+  MIN_GAMES_TESTING,
+  getMinGames,
+  slugifyPlayerName,
+  playerSlug,
+  buildSlugMap,
+  assignMissingPlayerSlugs,
+  resolvePlayerBySlug,
+  buildRanking,
+  buildQualification,
+  buildPreviousSeasonPodium,
+  applySupporterBadges,
+  getPlayerProfileBySlug,
+  buildPlayerRecentMatches,
+  buildSitemapXml,
+  buildRobotsTxt,
+  buildOrganizationJsonLd,
+  buildPersonJsonLd,
+  stringifyJsonLd,
+  absoluteUrl,
+  normalizeBaseUrl,
+  listPlayerSlugs,
+  buildSeasonArchiveList,
+  getContentPageViewModel,
+  buildBoostersFrom,
+  buildSupportersFrom,
+  buildOgImageModel,
+  renderPlayerOgImage,
+  STATIC_SITEMAP_PATHS
 };

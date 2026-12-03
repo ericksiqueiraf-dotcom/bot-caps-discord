@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= page.title %></title>
+    <meta name="description" content="<%= page.description %>" />
+    <link rel="canonical" href="<%= page.canonical %>" />
+    <meta name="theme-color" content="#d8b66e" />
+    <meta property="og:type" content="profile" />
+    <meta property="og:site_name" content="<%= site.name %>" />
+    <meta property="og:title" content="<%= page.ogTitle %>" />
+    <meta property="og:description" content="<%= page.ogDescription %>" />
+    <meta property="og:url" content="<%= page.canonical %>" />
+    <meta property="og:image" content="<%= page.ogImage %>" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Perfil de <%= player.nickname %> na <%= site.name %>" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= page.ogTitle %>" />
+    <meta name="twitter:description" content="<%= page.ogDescription %>" />
+    <meta name="twitter:image" content="<%= page.ogImage %>" />
+    <link rel="icon" href="<%= site.logoUrl %>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/site.css?v=<%= site.cssVersion %>" />
+    <script type="application/ld+json"><%- page.jsonLd %></script>
+  </head>
+  <body>
+    <div class="site">
+      <nav class="nav">
+        <a class="brand" href="/">
+          <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" class="brand-logo" />
+          <span class="brand-text">
+            <strong><%= site.name %></strong>
+            <small>Inhouse</small>
+          </span>
+        </a>
+        <div class="nav-links">
+          <a href="/#classificacao">Classificação</a>
+          <a href="/temporadas">Temporadas</a>
+          <a href="/como-jogar">Como jogar</a>
+          <a href="/o-que-e-inhouse">O que é inhouse</a>
+          <a href="/#buscar">Buscar jogador</a>
+        </div>
+        <% if (session.logged) { %>
+          <a class="nav-user" href="/logout" title="Sair">
+            <span class="nav-user-nome"><%= session.username %></span>
+          </a>
+        <% } else if (oauthConfigured) { %>
+          <a class="btn btn-ghost btn-sm" href="/login">Entrar</a>
+        <% } else if (site.inviteUrl) { %>
+          <a class="btn btn-ghost btn-sm" href="/ir/discord">Discord</a>
+        <% } %>
+      </nav>
+
+      <main class="perfil-page wrap">
+        <nav class="perfil-crumb" aria-label="Trilha de navegação">
+          <a href="/">Home</a> <span aria-hidden="true">/</span>
+          <a href="/#classificacao">Ranking</a> <span aria-hidden="true">/</span>
+          <span><%= player.nickname %></span>
+        </nav>
+
+        <header class="perfil-hero">
+          <%- include('avatar', { player, cls: 'avatar-xl' }) %>
+          <div class="perfil-hero-id">
+            <p class="kicker">Perfil do jogador · Temporada #<%= season.number %></p>
+            <h1 class="perfil-hero-nome">
+              <%= player.nickname %>
+              <% if (supporterTier) { %><span class="supporter-seal" title="<%= supporterLabel %>"><%= supporterTier === 'lendario' ? '👑' : '💜' %></span><% } %>
+              <% if (isBooster) { %><span class="booster-seal" title="Booster Nitro<%= boosterSinceLabel ? ` desde ${boosterSinceLabel}` : '' %>">🚀</span><% } %>
+            </h1>
+            <p class="perfil-hero-tag">🎮 <%= player.riotTag %></p>
+            <div class="perfil-hero-badges">
+              <span class="elo-badge" style="--elo: <%= player.eloColor %>"><%= player.hasElo ? player.eloLabel : 'Sem elo' %></span>
+              <% if (position) { %>
+                <span class="perfil-pos-badge">#<%= position %> no ranking Classic</span>
+              <% } else { %>
+                <span class="perfil-pos-badge is-qualif">Em qualificação · faltam <%= gamesMissing %> jogo(s)</span>
+              <% } %>
+            </div>
+          </div>
+          <div class="perfil-hero-actions">
+            <a class="btn btn-primary btn-sm" href="/#classificacao">Ver classificação</a>
+            <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="/ir/discord">Jogar no Discord</a><% } %>
+          </div>
+        </header>
+
+        <section class="perfil-stats perfil-stats-page" aria-label="Estatísticas do jogador">
+          <span><b><%= player.points %></b><small>Pontos</small></span>
+          <span><b><%= player.winRate %>%</b><small>Winrate</small></span>
+          <span><b><%= player.wins %>-<%= player.losses %></b><small>V-D</small></span>
+          <span><b><%= player.totalGames %></b><small>Jogos</small></span>
+          <span><b><%= player.mvpCount %></b><small>MVPs</small></span>
+          <span><b><%= player.infernalCount %>x</b><small>INFERNAL</small></span>
+          <span><b><%= player.winStreak %>V</b><small>Sequência</small></span>
+          <span><b><%= player.registeredLabel || '—' %></b><small>Cadastro</small></span>
+        </section>
+
+        <% if (!position && totalRanked > 0) { %>
+          <p class="perfil-qualif-note">
+            Faltam <b><%= gamesMissing %> partida(s)</b> para entrar no ranking oficial.
+            <% if (qualificationPosition) { %>Você está em <b><%= qualificationPosition %>º</b> na lista de qualificação.<% } %>
+          </p>
+        <% } %>
+
+        <div class="perfil-grid">
+          <section class="perfil-bloco" aria-labelledby="ultimos-jogos">
+            <h2 id="ultimos-jogos">Últimas partidas</h2>
+            <% if (recentMatches.length === 0) { %>
+              <p class="perfil-vazio">Nenhuma partida registrada para este jogador ainda nesta temporada.</p>
+            <% } else { %>
+              <ul class="perfil-matches">
+                <% recentMatches.forEach((match) => { %>
+                  <li class="perfil-match <%= match.result === 'V' ? 'is-win' : 'is-loss' %>">
+                    <span class="perfil-match-result" title="<%= match.resultLabel %>"><%= match.result %></span>
+                    <span class="perfil-match-info">
+                      <b>Partida #<%= match.letter %> · <%= match.modeLabel %></b>
+                      <small><%= match.finishedLabel %> · <%= match.resultLabel %> como <%= match.teamName.toLowerCase() %></small>
+                    </span>
+                    <span class="perfil-match-teams">
+                      <em><%= match.own.join(' · ') %></em>
+                      <i>vs</i>
+                      <em><%= match.rival.join(' · ') %></em>
+                    </span>
+                  </li>
+                <% }) %>
+              </ul>
+            <% } %>
+          </section>
+
+          <section class="perfil-bloco" aria-labelledby="riot-dados">
+            <h2 id="riot-dados">Inteligência de adversário</h2>
+            <div id="perfil-riot" class="perfil-riot perfil-riot-page" data-query="<%= player.riotTag %>">
+              <p class="perfil-riot-loading">Carregando dados da Riot…</p>
+            </div>
+            <p class="perfil-riot-disclaimer">Dados públicos da Riot carregados sob demanda. Não são indexados pelo Google.</p>
+          </section>
+        </div>
+
+        <% if (!supporterTier) { %>
+          <aside class="perfil-clube">
+            <div>
+              <span class="section-eyebrow">💜 Clube VIP</span>
+              <h2>Sua moldura está bloqueada</h2>
+              <p>
+                Apoiadores da Arena ganham moldura exclusiva no <code>!perfil</code>, selo ao lado do nome no ranking
+                e benefícios no Discord. Use <code>!clube</code> no chat para ver os planos.
+              </p>
+            </div>
+            <a class="btn btn-discord" href="/ir/discord">Virar apoiador no Discord</a>
+          </aside>
+        <% } else { %>
+          <aside class="perfil-clube is-supporter">
+            <div>
+              <span class="section-eyebrow"><%= supporterTier === 'lendario' ? '👑' : '💜' %> Clube VIP</span>
+              <h2>Jogador <%= supporterLabel %></h2>
+              <p>Obrigado por manter a Arena de pé. Sua moldura e seu selo estão ativos no perfil e no ranking.</p>
+            </div>
+            <a class="btn btn-ghost" href="/#apoie">Ver benefícios</a>
+          </aside>
+        <% } %>
+
+        <% if (isBooster) { %>
+          <aside class="perfil-booster">
+            <div>
+              <span class="section-eyebrow">🚀 Booster do servidor</span>
+              <h2>Obrigado por impulsionar a Arena</h2>
+              <p>Seu impulso Nitro ajuda a comunidade a desbloquear recursos para todo mundo<%= boosterSinceLabel ? ` desde ${boosterSinceLabel}` : '' %>.</p>
+            </div>
+            <a class="btn btn-ghost" href="/#boost">Benefícios de Booster</a>
+          </aside>
+        <% } %>
+
+        <p class="perfil-voltar"><a href="/">← Voltar para a home da <%= site.name %></a></p>
+      </main>
+
+      <footer class="footer">
+        <div class="wrap footer-inner">
+          <span class="footer-brand">
+            <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" />
+            <%= site.name %>
+          </span>
+          <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      // A Riot só é consultada no navegador — o Googlebot nunca chama a Riot API.
+      (function () {
+        var alvo = document.getElementById('perfil-riot');
+        if (!alvo) return;
+        var consulta = alvo.getAttribute('data-query') || '';
+        if (!consulta) { alvo.remove(); return; }
+
+        function esc(valor) {
+          var div = document.createElement('div');
+          div.textContent = valor == null ? '' : String(valor);
+          return div.innerHTML;
+        }
+
+        function linhasRiot(r) {
+          var linhas = [];
+          linhas.push('<b>🔁 Últimas ' + r.totalGames + ' partidas (Riot):</b> ' + r.winRate + '% (' + r.wins + 'V / ' + r.losses + 'D)');
+          if (r.mainLane) linhas.push('<b>🛣️ Rota principal:</b> ' + esc(r.mainLane));
+          if (r.kda && r.kda.ratio) {
+            linhas.push('<b>📈 KDA médio:</b> ' + esc(r.kda.ratio) + ' (' + esc(r.kda.avgKills) + '/' + esc(r.kda.avgDeaths) + '/' + esc(r.kda.avgAssists) + ')');
+          }
+          if (r.champions && r.champions.length) {
+            var campeoes = r.champions.map(function (c) { return esc(c.name) + ' (' + c.winRate + '% em ' + c.games + ')'; }).join(' · ');
+            linhas.push('<b>🏆 Campeões mais jogados:</b> ' + campeoes);
+          }
+          if (r.topMasteries && r.topMasteries.length) {
+            var maestrias = r.topMasteries.map(function (m) { return esc(m.name) + ' (Nv ' + m.level + ')'; }).join(', ');
+            linhas.push('<b>🎖️ Maestria:</b> ' + maestrias);
+          }
+          if (r.rankedSolo) {
+            linhas.push('<b>📊 Solo/Duo:</b> ' + esc(r.rankedSolo.tier) + ' ' + esc(r.rankedSolo.rank) + ' · ' + r.rankedSolo.leaguePoints + ' LP');
+          }
+          return linhas;
+        }
+
+        fetch('/perfil?q=' + encodeURIComponent(consulta), { cache: 'no-store' })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (!data || !data.ok || !data.results || !data.results.length) { alvo.remove(); return; }
+            var melhor = data.results[0];
+            if (!melhor.riot) { alvo.remove(); return; }
+            var html = '<ul class="perfil-riot-lista">';
+            linhasRiot(melhor.riot).forEach(function (linha) { html += '<li>' + linha + '</li>'; });
+            html += '</ul>';
+            if (melhor.riot.attentionText) html += '<p class="perfil-riot-alerta">⚠️ ' + esc(melhor.riot.attentionText) + '</p>';
+            if (melhor.riot.opgg) html += '<a class="btn btn-ghost btn-sm" href="' + esc(melhor.riot.opgg) + '" target="_blank" rel="noreferrer">Ver no OP.GG ↗</a>';
+            alvo.innerHTML = html;
+          })
+          .catch(function () { alvo.remove(); });
+      })();
+    </script>
+  </body>
+</html>

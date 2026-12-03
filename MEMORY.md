@@ -1,3 +1,33 @@
+## Atualização de sessão — 2026-12-03 (revisão das Ondas 1/3 + SEO)
+
+- A auditoria confirmou que ranking de qualificação, pódio anterior, páginas `/jogador/:slug`, SEO, páginas de conteúdo, dashboard logado, conversão, convites 3/5/7 e bloco Nitro Booster separado do Clube já estavam implementados no checkout.
+- Lacuna completada: selo 🚀 e agradecimento Booster agora aparecem no perfil público do jogador; o mesmo snapshot REST Discord alimenta Apoiador e Nitro (`premium_since`), mantendo os conceitos separados. Adicionado CSS responsivo e teste de reconhecimento do campo REST.
+- O ajuste de `!elo` inicialmente adicionou export só ao CAPS e quebrou a guarda de paridade. Conversão de tier/divisão/PDL movida para `domain/ranking/riotRankMmr.js`; `services/riotService.js` mantém o método de instância existente e não ganha export exclusivo.
+- Testes focados de site: 22/22. Suíte completa: 413 total, 410 passaram; mesmas 3 falhas sem relação com o site (`tests/balance.test.js` ×2, `tests/evento-sexta.test.js` ×1). A falha nova de paridade foi eliminada.
+- Views EJS compiladas e syntax checks passaram. Sem commit, push, deploy ou alterações novas nos dados vivos de `database/` nesta sessão.
+
+---
+## Atualização de sessão — 2026-12-03 (comando manual `!elo`)
+
+- Novo `!elo Nick#TAG Diamante [II] [50]` e `/elo nick:Nick#TAG elo:Diamante divisao:II pdl:50`, restritos à Staff (Staff/Moderador/ManageMessages/Admin). Também aceita o nome de elo sem divisão; assume IV e 0 PDL.
+- O comando encontra a conta Riot cadastrada pelo Riot ID, converte tier/divisão/PDL para MMR, ajusta `baseMmr` e a base de todos os modos via `applyLeagueMmrChange` (preserva pontos custom), salva a marca `manualRankOverride` com autor/data e sincroniza cargo.
+- Filas/lobbies em espera e lista de espera recebem o MMR recalculado; partida já iniciada não é alterada. `/elo` apresenta opções de elo, divisão e PDL.
+- `!sincronizarelo` e `!sincronizartodos` limpam o override e voltam a gravar o elo real da Riot. Ao entrar na fila com consulta Riot, o override só é aplicado quando o PUUID corresponde à conta cadastrada.
+- Comando incluído no guia `!staff`. Após correção de uma string com crases que causava SyntaxError no primeiro boot, `node --check` passou nos quatro arquivos alterados e o PM2 `caps-bot` foi reiniciado; processo ficou online por 31s, com log de conexão ao Discord e Mongo. Sem testes, commit, push ou deploy.
+
+---
+## Atualização de sessão — 2026-12-03 (Onda 1 do site)
+
+- Revisado o estado local em `feat/torneio-onoff` (`1c41451`), preservando as mudanças anteriores e os arquivos de estado vivo em `database/`.
+- Ranking inicial: a home apresenta qualificação abaixo do mínimo de 10 jogos na temporada oficial (5 na fase de testes), partidas restantes e pódio arquivado de `seasonHistory.seasons[].topClassic` quando disponível. Selo de apoiador vem dos cargos do Discord.
+- Perfis públicos `/jogador/:slug`: slug normalizado do Riot ID é salvo como `publicSlug` no primeiro acesso público, para não mudar quando o Riot ID mudar; colisões usam sufixo do Discord ID. Perfil inclui métricas, ranking/qualificação, apoiador e últimas partidas. Página OG PNG dedicada.
+- SEO público: canonical, Open Graph/Twitter, JSON-LD Organization/Person, `robots.txt`, `sitemap.xml` com conteúdo e jogadores, páginas de conteúdo e 404 HTML. Logos passaram a ter texto alternativo.
+- Ressalvas confirmadas: `premium_since` é usado do payload REST de membros do Discord (cache de 1h), não do cache local; sem token/guild configurados a lista de boosters fica vazia. `seasonHistory` é carregado pelo serviço e possui `topClassic` arquivado.
+- Validação focada: ranking 7/7, perfil 8/8 (inclui persistência de slug e estabilidade após troca de Riot ID), SEO 6/6.
+- `npm test` rodado ao fim de cada item: 412 testes, 409 passam e 3 falham repetidamente: `tests/balance.test.js` (2 expectativas de balanceamento incompatíveis com a regra/código atual) e `tests/evento-sexta.test.js` (tick não produz open/close esperado). Nenhuma dessas falhas aponta para a Onda 1.
+- Plano detalhado: `C:\Users\ErickSiqueira\.opencode\plan\capas-site-onda1-3.md`. Sem commit, push ou deploy nesta sessão.
+
+---
 # MEMORY — BOT CAPS DISCORD
 
 ## Atualização de sessão — 2026-11-30 (correção das últimas partidas e aposta)

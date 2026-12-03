@@ -14,6 +14,7 @@ const { handleEnterCommandFlow } = require('./handlers/queueCommandHandlers');
 const { handleVictoryCommandFlow } = require('./handlers/victoryCommandHandlers');
 const { publishMatchStats } = require('../application/use-cases/publishMatchStats');
 const { MAX_ACCOUNTS, splitRiotIdInput, isValidRiotIdFormat } = require('../domain/accounts/riotIdInput');
+const { convertRankToMmr } = require('../domain/ranking/riotRankMmr');
 const votePanel = require('./handlers/resultVotePanel');
 
 const { 
@@ -833,6 +834,173 @@ async function handleNickSmurfCommand(message, args = [], targetUserOverride = n
   }
 }
 
+const MANUAL_RANK_TIERS = {
+  ferro: 'IRON', iron: 'IRON',
+  bronze: 'BRONZE',
+  prata: 'SILVER', silver: 'SILVER',
+  ouro: 'GOLD', gold: 'GOLD',
+  platina: 'PLATINUM', platinum: 'PLATINUM',
+  esmeralda: 'EMERALD', emerald: 'EMERALD',
+  diamante: 'DIAMOND', diamond: 'DIAMOND',
+  mestre: 'MASTER', master: 'MASTER',
+  graomestre: 'GRANDMASTER', grandmaster: 'GRANDMASTER',
+  desafiante: 'CHALLENGER', challenger: 'CHALLENGER'
+};
+const MANUAL_RANK_LABELS = {
+  IRON: 'Ferro', BRONZE: 'Bronze', SILVER: 'Prata', GOLD: 'Ouro',
+  PLATINUM: 'Platina', EMERALD: 'Esmeralda', DIAMOND: 'Diamante',
+  MASTER: 'Mestre', GRANDMASTER: 'Grão-Mestre', CHALLENGER: 'Desafiante'
+};
+
+function normalizeManualRankText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function parseManualRankArgs(args = []) {
+  const tagIndex = args.findIndex((part) => String(part).includes('#'));
+  if (tagIndex < 0) throw new Error('Uso: `!elo Nick#TAG Diamante [IV] [PDL]`.');
+  const nickname = args.slice(0, tagIndex + 1).join(' ').trim().replace(/^['"]|['"]$/g, '');
+  const rankParts = args.slice(tagIndex + 1);
+  if (!nickname || !rankParts.length) throw new Error('Uso: `!elo Nick#TAG Diamante [IV] [PDL]`.');
+  const joined = normalizeManualRankText(rankParts.join(' '));
+  const tierEntry = Object.entries(MANUAL_RANK_TIERS)
+    .sort(([a], [b]) => b.length - a.length)
+    .find(([alias]) => joined.includes(alias));
+  if (!tierEntry) throw new Error('Elo inválido. Informe Ferro, Bronze, Prata, Ouro, Platina, Esmeralda, Diamante, Mestre, Grão-Mestre ou Desafiante.');
+  const tier = tierEntry[1];
+  const division = rankParts.map((part) => String(part).toUpperCase()).find((part) => ['IV', 'III', 'II', 'I'].includes(part));
+  const pdlText = [...rankParts].reverse().find((part) => /^\d+$/.test(String(part)));
+  const leaguePoints = pdlText ? Number(pdlText) : 0;
+  if (leaguePoints > 9999) throw new Error('PDL deve ficar entre 0 e 9999.');
+  return {
+    nickname,
+    tier,
+    rank: ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier) ? 'I' : (division || 'IV'),
+    leaguePoints
+  };
+}
+
+function applyManualRankToQueueEntry(entry, stored, rankProfile) {
+  const mode = entry.mode || 'classic';
+  const format = entry.format || null;
+  const modeStats = getModeStats(stored, mode, format);
+  const baseMmr = Number(rankProfile.mmr || 0);
+  const adjusted = applyLeagueMmrChange(modeStats, baseMmr);
+  Object.assign(entry, {
+    tier: rankProfile.tier,
+    rank: rankProfile.rank,
+    leaguePoints: rankProfile.leaguePoints,
+    baseMmr,
+    customWins: adjusted.customWins || 0,
+    customLosses: adjusted.customLosses || 0,
+    internalRating: adjusted.internalRating,
+    ratingVersion: adjusted.ratingVersion,
+    mmr: calculateHybridMmr(baseMmr, adjusted.customWins, adjusted.customLosses, adjusted.internalRating)
+  });
+}
+
+async function handleManualRankCommand(message, args = [], slashInput = null) {
+  try {
+    if (!isStaffOnly(message.member)) {
+      return await replyToMessage(message, '❌ Só a Staff pode corrigir o elo de um jogador.');
+    }
+    let input;
+    try {
+      input = slashInput || parseManualRankArgs(args);
+    } catch (error) {
+      return await replyToMessage(message, `❌ ${error.message}`);
+    }
+    const normalizedNickname = (value) => String(value || '').trim().toLowerCase()
+      .replace(/\s*#\s*/g, '#').replace(/\s+/g, ' ');
+    const normalizedTarget = normalizedNickname(input.nickname);
+    const tier = String(input.tier || '').toUpperCase();
+    const rank = String(input.rank || 'IV').toUpperCase();
+    const leaguePoints = Number(input.leaguePoints || 0);
+    if (!MANUAL_RANK_LABELS[tier]) return await replyToMessage(message, '❌ Elo inválido. Escolha um elo ranqueado da Riot.');
+    if (!['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier) && leaguePoints > 100) {
+      return await replyToMessage(message, '❌ Nesse elo os PDL devem ficar entre 0 e 100.');
+    }
+    const mmr = convertRankToMmr({ tier, rank, leaguePoints });
+    const result = await withQueueOperationLock(`${message.guild.id}:global:queue`, async () => {
+      const statsData = await loadPlayerStats();
+      const stored = Object.values(statsData.players || {}).find((player) =>
+        normalizedNickname(player.registeredNickname || player.nickname) === normalizedTarget
+      );
+      if (!stored) return { error: 'Não encontrei jogador cadastrado com esse Riot ID (`Nick#TAG`). Confira a grafia.' };
+      const previousMmr = Number(stored.baseMmr || getModeStats(stored, 'classic').baseMmr || 0);
+      const rankProfile = {
+        tier,
+        rank: ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier) ? 'I' : rank,
+        leaguePoints,
+        mmr,
+        puuid: stored.puuid || null
+      };
+      upsertPlayerStats(statsData, stored, {
+        tier: rankProfile.tier,
+        rank: rankProfile.rank,
+        leaguePoints,
+        baseMmr: mmr,
+        isFallbackUnranked: false,
+        manualRankOverride: {
+          ...rankProfile,
+          adjustedAt: new Date().toISOString(),
+          adjustedBy: String(message.author.id)
+        },
+        modes: syncBaseMmrAcrossModes(stored, mmr)
+      });
+      const updatedStored = getStoredPlayerStats(statsData, { discordId: stored.discordId });
+      await savePlayerStats(statsData);
+
+      const queueData = await loadQueue();
+      let queueUpdated = 0;
+      for (const lobby of Object.values(queueData.lobbies || {})) {
+        if ((lobby.status || 'waiting') !== 'waiting' || !Array.isArray(lobby.players)) continue;
+        const entry = lobby.players.find((player) => String(player.discordId) === String(stored.discordId));
+        if (!entry) continue;
+        applyManualRankToQueueEntry(entry, updatedStored, rankProfile);
+        queueUpdated += 1;
+      }
+      for (const [listKey, waitingPlayers] of Object.entries(queueData.waitingLists || {})) {
+        if (!Array.isArray(waitingPlayers)) continue;
+        const [listMode, listFormat] = String(listKey).split(':');
+        for (const entry of waitingPlayers) {
+          if (String(entry.discordId) !== String(stored.discordId)) continue;
+          entry.mode ||= listMode || 'classic';
+          entry.format ||= listFormat || null;
+          applyManualRankToQueueEntry(entry, updatedStored, rankProfile);
+          queueUpdated += 1;
+        }
+      }
+      if (queueUpdated) await saveQueue(queueData);
+      return { stored: updatedStored, previousMmr, queueUpdated, rankProfile };
+    });
+    if (result.error) return await replyToMessage(message, `❌ ${result.error}`);
+
+    const roleSync = await syncMemberRankRole(message.guild, result.stored.discordId, mmr);
+    const delta = mmr - result.previousMmr;
+    const deltaLabel = `${delta >= 0 ? '+' : ''}${delta}`;
+    const rankLabel = `${MANUAL_RANK_LABELS[tier]}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(tier) ? '' : ` ${rank}`}${leaguePoints ? ` • ${leaguePoints} PDL` : ''}`;
+    let roleLine = roleSync?.ok
+      ? ` Cargo atualizado: **${roleSync.roleName}**.`
+      : roleSync?.reason === 'hierarchy'
+        ? ` ⚠️ Elo salvo, mas o bot não conseguiu trocar o cargo por causa da hierarquia.`
+        : roleSync?.reason === 'role_not_found'
+          ? ` ⚠️ Elo salvo, mas não achei cargo para **${roleSync.rankTier}**.`
+          : ` ⚠️ Elo salvo, mas não consegui atualizar o cargo (${roleSync?.reason || 'erro'}).`;
+    const queueLine = result.queueUpdated ? `\nFilas aguardando atualizadas: **${result.queueUpdated}**.` : '';
+    await replyToMessage(message,
+      `✅ Elo de **${result.stored.registeredNickname || result.stored.nickname}** ajustado para **${rankLabel}** (${mmr} MMR; ${deltaLabel} sobre o anterior).${roleLine}${queueLine}\n` +
+      `_O ajuste manual permanece ao entrar na fila. Use !sincronizarelo para voltar ao elo consultado na Riot._`
+    );
+  } catch (error) {
+    console.error('[ERRO] !elo:', error);
+    await replyToMessage(message, `❌ Erro ao corrigir elo: ${error.message}`);
+  } finally {
+    if (message.deletable) await message.delete().catch(() => null);
+  }
+}
+
 async function handleSyncPlayerRankCommand(message, targetUserOverride = null) {
   try {
     if (!message.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
@@ -869,6 +1037,7 @@ async function handleSyncPlayerRankCommand(message, targetUserOverride = null) {
       puuid: rankProfile.puuid,
       summonerId: rankProfile.summonerId,
       isFallbackUnranked: Boolean(rankProfile.isFallbackUnranked),
+      manualRankOverride: null,
       modes: syncBaseMmrAcrossModes(storedEntry, rankProfile.mmr)
     });
     await savePlayerStats(playerStats);
@@ -1566,7 +1735,7 @@ async function handleConviteCommand(message) {
     const stats = getRecruiterStats(store, message.author.id);
     await replyToMessage(message,
       `🔗 Seu link pessoal: ${invite.url}\n` +
-      `Traga gente e ganhe: **3** = cargo 🌱 Recrutador • **5** = destaque na Arena • **10** = **7 dias de 👑 Lendário grátis**\n` +
+      `Traga gente e ganhe: **3** = cargo 🌱 Recrutador • **5** = destaque na Arena • **7** = **7 dias de 👑 Lendário grátis**\n` +
       `Você já trouxe **${stats.lifetime}** (${stats.month} este mês). Use \`!topconvites\` para ver o ranking.`
     );
   } catch (error) {
@@ -1590,7 +1759,7 @@ async function handleTopConvitesCommand(message) {
     const embed = new EmbedBuilder()
       .setColor(THEME?.RANK ?? '#FFD700')
       .setTitle(`🔗 Top convites — ${month.slice(5)}/${month.slice(0, 4)}`)
-      .setDescription(lines.join('\n') + '\n\nMetas: 3 = 🌱 Recrutador • 5 = destaque • 10 = 7 dias de 👑 Lendário grátis')
+      .setDescription(lines.join('\n') + '\n\nMetas: 3 = 🌱 Recrutador • 5 = destaque • 7 = 7 dias de 👑 Lendário grátis')
       .setFooter({ text: `${FOOTER_PREFIX} • zera todo dia 1º` })
       .setTimestamp();
     await replyToMessage(message, { embeds: [embed] });
@@ -2936,6 +3105,7 @@ async function handleSyncAllPlayersEloCommand(message) {
           puuid: rankProfile.puuid,
           summonerId: rankProfile.summonerId,
           isFallbackUnranked: Boolean(rankProfile.isFallbackUnranked),
+          manualRankOverride: null,
           modes: syncBaseMmrAcrossModes(currentEntry || storedEntry, rankProfile.mmr)
         });
         await savePlayerStats(freshStats);
@@ -3632,7 +3802,7 @@ module.exports = {
   handleUndoSeasonResetCommand, handleRestoreArchivedPeriodCommand, handleCancelStartCommand, handleStartCommand,
   handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleOnboardingCommand, handleClearCommand,
   buildOnboardingGuideEmbed,
-  handleRegisterCommand, handleNickUpdateCommand, handleNickSmurfCommand, handleSyncPlayerRankCommand, handleVoteCommand, pendingAutoStarts, triggerAutoStart,
+  handleRegisterCommand, handleNickUpdateCommand, handleNickSmurfCommand, handleSyncPlayerRankCommand, handleManualRankCommand, handleVoteCommand, pendingAutoStarts, triggerAutoStart,
   handleRematchCommand, handleRouletteCommand, handleRoletaSairCommand, handleRulesCommand, handleStaffCommand, handleStaff2Command, handlePdlCommand,
   handleResultVoteButton, handleClubeCommand, handleClubeAdminCommand, handleClubeFixarCommand, handleQueroLiveCommand, handleLiveCommand,
   handleSocialCommand,

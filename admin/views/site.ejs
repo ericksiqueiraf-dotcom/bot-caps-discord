@@ -3,18 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title><%= site.name %> — Inhouse de League of Legends</title>
+    <title><%= page.title %></title>
     <meta
       name="description"
-      content="Custom 5x5 todo dia: fila no Discord, times equilibrados pelo elo, MVP e ranking. Entra e joga com a gente."
+      content="<%= page.description %>"
     />
+    <link rel="canonical" href="<%= page.canonical %>" />
     <meta name="theme-color" content="#d8b66e" />
-    <meta property="og:title" content="<%= site.name %> · Inhouse de LOL" />
+    <meta property="og:type" content="<%= page.type %>" />
+    <meta property="og:site_name" content="<%= site.name %>" />
+    <meta property="og:title" content="<%= page.ogTitle %>" />
     <meta
       property="og:description"
-      content="Partidas 5v5 todo dia. Fila no Discord, times equilibrados, MVP e ranking."
+      content="<%= page.ogDescription %>"
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:url" content="<%= page.canonical %>" />
+    <meta property="og:image" content="<%= page.ogImage %>" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= page.ogTitle %>" />
+    <meta name="twitter:description" content="<%= page.ogDescription %>" />
+    <meta name="twitter:image" content="<%= page.ogImage %>" />
     <link rel="icon" href="<%= site.logoUrl %>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,12 +33,13 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/static/site.css?v=<%= site.cssVersion %>" />
+    <script type="application/ld+json"><%- page.jsonLd %></script>
   </head>
   <body>
     <div class="site">
       <nav class="nav">
-        <a class="brand" href="/site">
-          <img src="<%= site.logoUrl %>" alt="" class="brand-logo" />
+        <a class="brand" href="/">
+          <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" class="brand-logo" />
           <span class="brand-text">
             <strong><%= site.name %></strong>
             <small>Inhouse</small>
@@ -40,7 +51,9 @@
           <a href="#rivalidades">Rivalidades</a>
           <a href="#destaques">Destaques</a>
           <a href="#partidas">Partidas</a>
-          <a href="#como-funciona">Como funciona</a>
+          <a href="/como-jogar">Como jogar</a>
+          <a href="/o-que-e-inhouse">O que é inhouse</a>
+          <a href="/temporadas">Temporadas</a>
           <a href="#apoie">Apoie</a>
           <a href="#buscar">Buscar</a>
           <% if (session.logged) { %><a href="#meu-painel">Meu painel</a><% } %>
@@ -48,7 +61,7 @@
         <% if (session.logged) { %>
           <a class="nav-user" href="/logout" title="Sair do bolão">
             <% if (session.avatarUrl) { %>
-              <img class="avatar avatar-img avatar-xs" src="<%= session.avatarUrl %>" alt="" referrerpolicy="no-referrer" style="--hue: 42" />
+              <img class="avatar avatar-img avatar-xs" src="<%= session.avatarUrl %>" alt="Avatar de <%= session.username %>" referrerpolicy="no-referrer" style="--hue: 42" />
             <% } else { %>
               <span class="avatar avatar-xs" style="--hue: 42"><%= (session.username || '?').slice(0, 2).toUpperCase() %></span>
             <% } %>
@@ -59,7 +72,7 @@
         <% } else if (oauthConfigured) { %>
           <a class="btn btn-ghost btn-sm" href="/login">Entrar</a>
         <% } else if (site.inviteUrl) { %>
-          <a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Discord</a>
+          <a class="btn btn-ghost btn-sm" href="/ir/discord" target="_blank" rel="noreferrer">Discord</a>
         <% } %>
       </nav>
 
@@ -81,7 +94,7 @@
           </p>
           <div class="hero-actions">
             <% if (site.inviteUrl) { %>
-              <a class="btn btn-discord" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">
+              <a class="btn btn-discord" href="/ir/discord" target="_blank" rel="noreferrer">
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
                   <path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path>
                 </svg>
@@ -113,7 +126,7 @@
           </div>
           <div class="season-alert-actions">
             <a class="btn btn-primary btn-sm" href="#classificacao">Ver ranking</a>
-            <% if (site.inviteUrl) { %><a class="btn btn-ghost btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Jogar no Discord</a><% } %>
+            <% if (site.inviteUrl) { %><a class="btn btn-ghost btn-sm" href="/ir/discord" target="_blank" rel="noreferrer">Jogar no Discord</a><% } %>
           </div>
         </section>
       <% } %>
@@ -137,15 +150,15 @@
               <% } %>
             </div>
             <div class="player-dashboard-actions">
-              <a class="btn btn-primary btn-sm" id="meu-perfil-link" href="#buscar" data-query="<%= session.profile.nickname %>">Ver meu perfil completo</a>
+              <a class="btn btn-primary btn-sm" href="<%= session.profile.profileUrl || '#buscar' %>">Ver meu perfil completo</a>
               <a class="btn btn-ghost btn-sm" href="#classificacao">Acompanhar ranking</a>
-              <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Entrar na fila pelo Discord</a><% } %>
+              <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="/ir/discord" target="_blank" rel="noreferrer">Entrar na fila pelo Discord</a><% } %>
               <% if (session.resultVote && !session.resultVote.voted) { %><a class="btn btn-ghost btn-sm" href="<%= session.resultVote.url %>" target="_blank" rel="noreferrer">🗳️ Votar no resultado pelo Discord</a><% } else if (session.resultVote && session.resultVote.voted) { %><span class="player-action-done">✅ Você já votou no resultado</span><% } %>
               <% if (session.mvpVoteUrl) { %><a class="btn btn-ghost btn-sm" href="<%= session.mvpVoteUrl %>" target="_blank" rel="noreferrer">⭐ Votar no MVP pelo Discord</a><% } %>
             </div>
           <% } else { %>
             <p class="player-dashboard-unlinked">Seu Discord ainda não está vinculado a um cadastro da Arena. Entre no servidor e use <code>!cadastrar Nick#TAG</code> para liberar seu painel, ranking e palpites.</p>
-            <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Fazer meu cadastro</a><% } %>
+            <% if (site.inviteUrl) { %><a class="btn btn-discord btn-sm" href="/ir/discord" target="_blank" rel="noreferrer">Fazer meu cadastro</a><% } %>
           <% } %>
         </section>
       <% } %>
@@ -400,11 +413,11 @@
             </p>
           </div>
 
-          <% if (ranking.podium.length === 0) { %>
+          <% if (ranking.total === 0 && ranking.qualificacao.length === 0) { %>
             <p class="empty-state">
-              O ranking abre quando os jogadores completarem o mínimo de partidas da temporada.
+              A temporada recém-começou. A classificação abre com a primeira partida — entre na fila e seja o primeiro nome da lista.
             </p>
-          <% } else { %>
+          <% } else if (ranking.total > 0) { %>
             <div class="podium">
               <% ranking.podium.forEach((player) => { %>
                 <article class="podium-card podium-<%= player.position %>">
@@ -414,7 +427,10 @@
                   </span>
                   <div class="podium-body">
                     <%- include('avatar', { player, cls: 'avatar-lg' }) %>
-                    <p class="podium-name"><%= player.shortName %></p>
+                    <p class="podium-name">
+                      <% if (player.profileUrl) { %><a href="<%= player.profileUrl %>"><%= player.shortName %></a><% } else { %><%= player.shortName %><% } %>
+                      <% if (player.supporterTier) { %><span class="supporter-seal" title="<%= player.supporterLabel %>"><%= player.supporterTier === 'lendario' ? '👑' : '💜' %></span><% } %>
+                    </p>
                     <p class="elo-badge" style="--elo: <%= player.eloColor %>">
                       <%= player.hasElo ? player.eloLabel : 'Sem elo' %>
                     </p>
@@ -438,7 +454,10 @@
                     <span class="rank-pos"><%= String(player.position).padStart(2, '0') %></span>
                     <%- include('avatar', { player, cls: '' }) %>
                     <span class="rank-name">
-                      <b><%= player.shortName %></b>
+                      <b>
+                        <% if (player.profileUrl) { %><a href="<%= player.profileUrl %>"><%= player.shortName %></a><% } else { %><%= player.shortName %><% } %>
+                        <% if (player.supporterTier) { %><span class="supporter-seal" title="<%= player.supporterLabel %>"><%= player.supporterTier === 'lendario' ? '👑' : '💜' %></span><% } %>
+                      </b>
                       <small>
                         <%= player.totalGames %> partidas<% if (player.mvpCount > 0) { %> · <em><%= player.mvpCount %> MVP</em><% } %>
                       </small>
@@ -458,6 +477,55 @@
                 <% }) %>
               </div>
             <% } %>
+          <% } %>
+
+          <% if (ranking.previousSeason && ranking.total < ranking.minGames) { %>
+            <div class="previous-season">
+              <div class="previous-head">
+                <span class="previous-tag">🏆 Pódio final · <%= ranking.previousSeason.label %></span>
+                <small>Encerrada em <%= ranking.previousSeason.endedLabel || '—' %> · o ranking atual recomeçou do zero</small>
+              </div>
+              <div class="previous-grid">
+                <% ranking.previousSeason.podium.forEach((player) => { %>
+                  <article class="previous-card <%= player.position === 1 ? 'is-ouro' : '' %>">
+                    <span class="previous-pos"><%= player.position === 1 ? '🥇' : player.position === 2 ? '🥈' : '🥉' %></span>
+                    <%- include('avatar', { player, cls: '' }) %>
+                    <span class="previous-name">
+                      <% if (player.profileUrl) { %><a href="<%= player.profileUrl %>"><%= player.shortName %></a><% } else { %><%= player.shortName %><% } %>
+                    </span>
+                    <b><%= player.points %> <small>pts</small></b>
+                  </article>
+                <% }) %>
+              </div>
+            </div>
+          <% } %>
+
+          <% if (ranking.qualificacao.length > 0 && ranking.total < ranking.minGames) { %>
+            <div class="qualif">
+              <div class="qualif-head">
+                <h3>Em qualificação</h3>
+                <p>
+                  Quem já jogou nesta temporada mas ainda não fechou <b><%= ranking.minGames %> partidas</b>.
+                  A classificação oficial abre quando o mínimo é atingido — até lá, ninguém some da lista.
+                </p>
+              </div>
+              <div class="rank-list qualif-list">
+                <% ranking.qualificacao.forEach((player) => { %>
+                  <div class="rank-row">
+                    <span class="rank-pos"><%= String(player.position).padStart(2, '0') %></span>
+                    <%- include('avatar', { player, cls: '' }) %>
+                    <span class="rank-name">
+                      <b>
+                        <% if (player.profileUrl) { %><a href="<%= player.profileUrl %>"><%= player.shortName %></a><% } else { %><%= player.shortName %><% } %>
+                        <% if (player.supporterTier) { %><span class="supporter-seal" title="<%= player.supporterLabel %>"><%= player.supporterTier === 'lendario' ? '👑' : '💜' %></span><% } %>
+                      </b>
+                      <small><%= player.totalGames %> jogo(s) · faltam <b><%= player.faltam %></b> para o ranking</small>
+                    </span>
+                    <span class="rank-points"><b><%= player.points %></b><small>pontos</small></span>
+                  </div>
+                <% }) %>
+              </div>
+            </div>
           <% } %>
         </div>
       </section>
@@ -511,7 +579,7 @@
                     </li>
                   <% }) %>
                 </ol>
-                <p class="rival-premio">👑 <b>10 convites no mês = 7 dias de 👑 Lendário grátis.</b> 3 = Recrutador · 5 = destaque.</p>
+                <p class="rival-premio">👑 <b><%= inviteMeta.premium %> convites no mês = 7 dias de 👑 Lendário grátis.</b> <%= inviteMeta.recruiter %> = Recrutador · <%= inviteMeta.destaque %> = destaque.</p>
               <% } %>
             </article>
           </div>
@@ -542,6 +610,31 @@
               </article>
             <% }) %>
           </div>
+        </div>
+      </section>
+
+      <section id="mvp-recente" class="section section-dark">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-eyebrow"><span>⭐</span> MVP Player</div>
+            <h2 class="section-title"><%= latestMvpPlayers.length > 1 ? 'MVPs da última rodada' : 'MVP da última partida' %></h2>
+            <p class="section-copy">Destaque escolhido pelos jogadores no Discord. O painel atualiza após o encerramento da votação.</p>
+          </div>
+          <% if (latestMvpPlayers.length) { %>
+            <div class="mvp-spotlight-grid" id="mvp-spotlight-list">
+              <% latestMvpPlayers.forEach((player) => { %>
+                <article class="mvp-spotlight-card">
+                  <span class="mvp-spotlight-room"><%= player.matchLabel %></span>
+                  <%- include('avatar', { player, cls: 'avatar-mvp' }) %>
+                  <h3><%= player.name %></h3>
+                  <p>⭐ MVP PLAYER · <%= player.matchLabel %></p>
+                  <time><%= player.finishedLabel %></time>
+                </article>
+              <% }) %>
+            </div>
+          <% } else { %>
+            <p class="empty-state" id="mvp-spotlight-empty">O primeiro MVP Player aparecerá aqui depois que a votação da próxima partida terminar.</p>
+          <% } %>
         </div>
       </section>
 
@@ -678,7 +771,46 @@
           <div class="clube-cta">
             <p>Assine em segundos: use <code>!clube</code> no chat do Discord. Pagamento via PIX.</p>
             <% if (site.inviteUrl) { %>
-              <a class="btn btn-discord" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Assinar no Discord</a>
+              <a class="btn btn-discord" href="/ir/discord" target="_blank" rel="noreferrer">Assinar no Discord</a>
+            <% } %>
+          </div>
+        </div>
+      </section>
+
+      <section id="boost" class="section booster-section">
+        <div class="wrap">
+          <div class="booster-card">
+            <div class="booster-copy">
+              <span class="section-eyebrow">🚀 Impulsione o servidor</span>
+              <h2>Nitro Boost mantém a Arena no ar</h2>
+              <p>
+                Impulsionar não é assinatura: é um impulso do Discord (Nitro Boost) que turbina o servidor.
+                O nível sobe com a comunidade — e todo mundo ganha.
+              </p>
+              <ul class="booster-perks">
+                <li>🎨 Emotes e figurinhas personalizadas liberados</li>
+                <li>🎥 Qualidade de vídeo melhor nos canais de voz</li>
+                <li>🏷️ Tag personalizada no seu perfil do Discord</li>
+                <li>💜 Selo de booster na home e no seu perfil</li>
+              </ul>
+              <% if (site.inviteUrl) { %>
+                <a class="btn btn-discord" href="/ir/discord">Impulsionar pelo Discord</a>
+              <% } %>
+              <small class="booster-note">Nível 1 começa com 2 boosts. O nível 2 libera uploads maiores; o 3, URL personalizada.</small>
+            </div>
+            <% if (boosters.length > 0) { %>
+              <div class="booster-list">
+                <p class="supporters-title">🚀 Quem já impulsiona</p>
+                <div class="supporters-grid">
+                  <% boosters.forEach((booster) => { %>
+                    <div class="supporter booster">
+                      <%- include('avatar', { player: booster, cls: '' }) %>
+                      <span class="supporter-name"><%= booster.shortName %></span>
+                      <span class="supporter-tier">🚀 desde <%= booster.sinceLabel || '—' %></span>
+                    </div>
+                  <% }) %>
+                </div>
+              </div>
             <% } %>
           </div>
         </div>
@@ -693,7 +825,7 @@
           </div>
           <div class="cta-actions">
             <% if (site.inviteUrl) { %>
-              <a class="btn btn-discord" href="<%= site.inviteUrl %>" target="_blank" rel="noreferrer">Entrar no Discord</a>
+              <a class="btn btn-discord" href="/ir/discord" target="_blank" rel="noreferrer">Entrar no Discord</a>
             <% } %>
             <% if (site.twitchUrl) { %>
               <a class="btn btn-twitch" href="<%= site.twitchUrl %>" target="_blank" rel="noreferrer">Assistir na Twitch</a>
@@ -712,9 +844,15 @@
       <footer class="footer">
         <div class="wrap footer-inner">
           <span class="footer-brand">
-            <img src="<%= site.logoUrl %>" alt="" />
+            <img src="<%= site.logoUrl %>" alt="Logo da <%= site.name %>" />
             <%= site.name %>
           </span>
+          <nav class="footer-links" aria-label="Páginas do site">
+            <a href="/como-jogar">Como jogar</a>
+            <a href="/o-que-e-inhouse">O que é inhouse</a>
+            <a href="/temporadas">Temporadas</a>
+            <a href="#classificacao">Ranking</a>
+          </nav>
           <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
           <span class="footer-refresh">Atualização automática pausa enquanto você navega ou consulta um perfil</span>
         </div>
@@ -723,6 +861,67 @@
     <script>
       // Auto-refresh: não interrompe navegação, formulários ou consultas de perfil.
       (function () {
+        var mvpList = document.getElementById('mvp-spotlight-list');
+        var mvpEmpty = document.getElementById('mvp-spotlight-empty');
+        var mvpHeading = document.querySelector('#mvp-recente .section-title');
+        var mvpSnapshot = '';
+
+        function atualizarMvpSpotlight() {
+          if (!mvpList && !mvpEmpty) return;
+          fetch('/mvp-recente', { cache: 'no-store' })
+            .then(function (res) { if (!res.ok) throw new Error('Falha HTTP'); return res.json(); })
+            .then(function (data) {
+              if (!data.ok || !Array.isArray(data.players)) return;
+              var snapshot = JSON.stringify(data.players.map(function (p) { return [p.discordId, p.letter, p.name, p.avatarUrl, p.finishedLabel]; }));
+              if (snapshot === mvpSnapshot) return;
+              mvpSnapshot = snapshot;
+              var hasPlayers = data.players.length > 0;
+              if (mvpHeading) mvpHeading.textContent = data.players.length > 1 ? 'MVPs da última rodada' : 'MVP da última partida';
+              if (hasPlayers) {
+                if (!mvpList) {
+                  mvpList = document.createElement('div');
+                  mvpList.className = 'mvp-spotlight-grid';
+                  mvpList.id = 'mvp-spotlight-list';
+                  mvpEmpty.parentNode.replaceChild(mvpList, mvpEmpty);
+                  mvpEmpty = null;
+                }
+                mvpList.replaceChildren();
+                data.players.forEach(function (player) {
+                  var card = document.createElement('article');
+                  card.className = 'mvp-spotlight-card';
+                  var room = document.createElement('span');
+                  room.className = 'mvp-spotlight-room';
+                  room.textContent = player.matchLabel;
+                  var avatar = player.avatarUrl ? document.createElement('img') : document.createElement('span');
+                  avatar.className = 'avatar avatar-img avatar-mvp';
+                  avatar.alt = player.name || '';
+                  if (player.avatarUrl) { avatar.src = player.avatarUrl; avatar.loading = 'lazy'; avatar.referrerPolicy = 'no-referrer'; }
+                  else { avatar.classList.remove('avatar-img'); avatar.textContent = player.initials || '??'; avatar.style.setProperty('--hue', player.hue || 42); }
+                  var name = document.createElement('h3');
+                  name.textContent = player.name;
+                  var label = document.createElement('p');
+                  label.textContent = '⭐ MVP PLAYER · ' + player.matchLabel;
+                  var date = document.createElement('time');
+                  date.textContent = player.finishedLabel;
+                  card.append(room, avatar, name, label, date);
+                  mvpList.appendChild(card);
+                });
+              } else if (mvpList) {
+                mvpList.remove();
+                mvpList = null;
+                mvpEmpty = document.createElement('p');
+                mvpEmpty.className = 'empty-state';
+                mvpEmpty.id = 'mvp-spotlight-empty';
+                mvpEmpty.textContent = 'O primeiro MVP Player aparecerá aqui depois que a votação da próxima partida terminar.';
+                document.querySelector('#mvp-recente .wrap').appendChild(mvpEmpty);
+              }
+            })
+            .catch(function () {});
+        }
+
+        atualizarMvpSpotlight();
+        setInterval(atualizarMvpSpotlight, 30000);
+
         var INTERVALO_MS = 30000;
         var ultimoRefresh = Date.now();
 
@@ -759,7 +958,7 @@
 
         function avatarHtml(p, cls) {
           if (p.avatarUrl) {
-            return '<img class="avatar avatar-img ' + cls + '" src="' + esc(p.avatarUrl) + '" alt="" referrerpolicy="no-referrer" style="--hue: ' + p.hue + '" />';
+            return '<img class="avatar avatar-img ' + cls + '" src="' + esc(p.avatarUrl) + '" alt="' + esc(p.nickname || p.name || 'Avatar do jogador') + '" referrerpolicy="no-referrer" style="--hue: ' + p.hue + '" />';
           }
           return '<span class="avatar ' + cls + '" style="--hue: ' + p.hue + '">' + esc(p.initials) + '</span>';
         }
@@ -808,12 +1007,15 @@
           var eloLinha = p.hasElo
             ? esc(p.tier) + ' ' + esc(p.rank) + ' · ' + p.leaguePoints + ' LP'
             : 'Sem elo registrado';
+          var nome = p.url
+            ? '<a class="perfil-nome-link" href="' + esc(p.url) + '">' + esc(p.nickname) + '</a>'
+            : esc(p.nickname);
           return (
             '<article class="perfil-card">' +
               '<div class="perfil-topo">' +
                 avatarHtml(p, 'avatar-lg') +
                 '<div class="perfil-id">' +
-                  '<h3 class="perfil-nome">' + esc(p.nickname) + '</h3>' +
+                  '<h3 class="perfil-nome">' + nome + '</h3>' +
                   '<p class="perfil-tag">🎮 ' + esc(p.riotTag) + '</p>' +
                   discordLinha +
                   '<span class="elo-badge elo-badge-sm" style="--elo: ' + esc(p.eloColor) + '">' + esc(p.eloLabel) + '</span>' +
@@ -830,6 +1032,7 @@
                 '<span><b>' + p.winStreak + 'V</b><small>Sequência</small></span>' +
                 '<span><b>' + esc(p.registeredLabel || '—') + '</b><small>Cadastrado</small></span>' +
               '</div>' +
+              (p.url ? '<p class="perfil-abrir"><a class="btn btn-primary btn-sm" href="' + esc(p.url) + '">Abrir perfil completo</a></p>' : '') +
               (p.riot ? riotHtml(p.riot) : '') +
             '</article>'
           );
@@ -844,7 +1047,7 @@
           }
           var html = '';
           if (data.results.length > 1) {
-            html += '<p class="perfil-dica">Encontrei ' + data.results.length + ' jogadores — o mais próximo vem primeiro:</p>';
+            html += '<p class="perfil-dica">Encontrei ' + data.results.length + ' jogadores — abra o perfil certo:</p>';
           }
           html += data.results.map(cardPerfil).join('');
           alvo.innerHTML = html;
@@ -857,18 +1060,18 @@
           alvo.innerHTML = '<p class="perfil-vazio">Buscando <b>' + esc(consulta) + '</b>…</p>';
           fetch('/perfil?q=' + encodeURIComponent(consulta))
             .then(function (res) { return res.json(); })
-            .then(renderizar)
+            .then(function (data) {
+              // Um resultado só: vai direto para a página indexável do jogador.
+              if (data && data.ok && data.results && data.results.length === 1 && data.results[0].url) {
+                window.location.href = data.results[0].url;
+                return;
+              }
+              renderizar(data);
+            })
             .catch(function () {
               alvo.innerHTML = '<p class="perfil-vazio">Não consegui buscar agora. Tente de novo em instantes.</p>';
             });
         });
-        var meuPerfilLink = document.getElementById('meu-perfil-link');
-        if (meuPerfilLink) {
-          meuPerfilLink.addEventListener('click', function () {
-            input.value = meuPerfilLink.getAttribute('data-query') || '';
-            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-          });
-        }
       })();
     </script>
     <script>

@@ -122,7 +122,7 @@ async function handleVictoryCommandFlow({
 
   // MVP: votacao de 2 min entre os jogadores da partida + cargo MVP player ao mais votado.
   // Se ninguem votar, o encerramento usa fallback automatico (maior ganho de rating).
-  await startMvpVote(message.guild, match, winners, losers);
+  await startMvpVote(message.guild, match, winners, losers, { matchId, guildId: message.guild.id });
 
   // Resumo semanal: conta partida + vitorias de cada vencedor.
   await recordWeeklyActivity(message.guild.id, { type: 'match' });
@@ -173,6 +173,7 @@ async function handleVictoryCommandFlow({
     mode: match.mode,
     format: match.format,
     letter: match.letter || null,
+    startedAt: match.createdAt || '',
     finishedAt,
     ...finishedTeams
   };

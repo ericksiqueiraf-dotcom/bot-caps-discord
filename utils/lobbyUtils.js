@@ -1638,6 +1638,39 @@ async function finalizeMvpVote(voteId) {
     }
   }
 
+  // Guarda o MVP na mesma entrada da partida que alimenta o site.
+  // matchId se repete entre rodadas, então usamos também sala e início da partida.
+  try {
+    const systemMeta = (await loadSystemMeta()) || {};
+    const recentVictories = Array.isArray(systemMeta.recentVictories) ? systemMeta.recentVictories : [];
+    let matchIndex = recentVictories.findIndex((entry) =>
+      String(entry?.matchId || '') === String(session.matchId || '') &&
+      String(entry?.letter || 'A').toUpperCase() === String(session.letter || 'A').toUpperCase() &&
+      (!session.startedAt || String(entry?.startedAt || '') === String(session.startedAt))
+    );
+    if (matchIndex < 0) {
+      matchIndex = recentVictories.findIndex((entry) =>
+        String(entry?.matchId || '') === String(session.matchId || '') &&
+        String(entry?.letter || 'A').toUpperCase() === String(session.letter || 'A').toUpperCase()
+      );
+    }
+    if (matchIndex >= 0) {
+      recentVictories[matchIndex] = {
+        ...recentVictories[matchIndex],
+        mvpPlayer: winner ? {
+          discordId: String(winner.discordId || ''),
+          nickname: String(winner.nickname || ''),
+          votes: Number(winner.votes || 0),
+          automatic: Boolean(winner.automatic)
+        } : null,
+        mvpFinalizedAt: new Date().toISOString()
+      };
+      await saveSystemMeta({ ...systemMeta, recentVictories });
+    }
+  } catch (error) {
+    console.error('[MVP] Falha ao registrar MVP no histórico do site:', error?.message || error);
+  }
+
   if (message) {
     const winnerDescription = winner
       ? (winner.automatic
@@ -1656,7 +1689,7 @@ async function finalizeMvpVote(voteId) {
   await persistPendingMvpVotes();
 }
 
-async function startMvpVote(guild, match, winners = [], losers = []) {
+async function startMvpVote(guild, match, winners = [], losers = [], context = {}) {
   const players = [...winners, ...losers].filter((player) => player.discordId);
   if (!guild || players.length === 0) {
     return;
@@ -1673,6 +1706,9 @@ async function startMvpVote(guild, match, winners = [], losers = []) {
   const session = {
     voteId,
     guildId: guild.id,
+    matchId: String(context.matchId || match.matchId || ''),
+    letter: String(match.letter || 'A').toUpperCase(),
+    startedAt: String(match.createdAt || ''),
     channelId,
     messageId: null,
     players: players.map((player) => ({
@@ -2007,7 +2043,7 @@ const STAFF_SECTIONS = [
   },
   {
     name: '🎖️ Elos e cargos — manter atualizado',
-    value: '`!sincronizarelo @jogador` • Atualiza elo Riot + cargo de um jogador (mostra se o cargo falhou).\n`!nick @membro Nick#TAG` ou `/nick nick:Nick#TAG perfil:@membro` • Troca a conta Riot vinculada e preserva o histórico (só Admin).\n`!sincronizartodos` • Atualiza TODO MUNDO (demora ~2,5s por jogador; use com calma).\n`!sync` • Reaplica cargos pelo elo já salvo (sem chamar a Riot).\n`!sync infernal` • Limpa INFERNALs travados/órfãos.'
+    value: '`!elo Nick#TAG Diamante [II] [PDL]` ou `/elo` • Corrige manualmente o elo de balanceamento, cargo e jogadores nas filas abertas (só Staff). O ajuste fica até `!sincronizarelo`, que restaura o elo consultado na Riot.\n`!sincronizarelo @jogador` • Atualiza elo Riot + cargo de um jogador (remove ajuste manual e mostra se o cargo falhou).\n`!nick @membro Nick#TAG` ou `/nick nick:Nick#TAG perfil:@membro` • Troca a conta Riot vinculada e preserva o histórico (só Admin).\n`!sincronizartodos` • Atualiza TODO MUNDO (demora ~2,5s por jogador; use com calma).\n`!sync` • Reaplica cargos pelo elo já salvo (sem chamar a Riot).\n`!sync infernal` • Limpa INFERNALs travados/órfãos.'
   },
   {
     name: '💎 Clube VIP — assinaturas',
