@@ -229,7 +229,7 @@ async function handleVictoryCommandFlow({
   if (!message._isVictoryCorrection) {
     const correctionStatsAfter = await loadPlayerStats();
     finishedEntry.correctionSnapshot = {
-      expiresAt: Date.now() + 2 * 60 * 1000,
+      expiresAt: new Date(finishedAt).getTime() + 5 * 60 * 1000,
       match: correctionMatch,
       palpites: correctionPalpites,
       playerIds: correctionPlayerIds,

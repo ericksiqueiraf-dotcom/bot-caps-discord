@@ -117,6 +117,7 @@ function getVoteThreshold(teamSize) {
   return 6;                  // 5x5 Classic: maioria dos 10
 }
 const RECENT_VICTORY_WINDOW_MS = 2 * 60 * 1000;
+const VICTORY_CORRECTION_WINDOW_MS = 5 * 60 * 1000;
 const VICTORY_CORRECTION_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
 
 function cloneJson(value) {
@@ -3037,13 +3038,16 @@ async function handleCorrectVictoryCommand(message, args = []) {
     }
 
     const systemMeta = await loadSystemMeta();
-    const recent = getRecentVictoryForGuild(systemMeta, message.guild.id);
+    const recent = systemMeta?.recentVictory;
     const snapshot = recent?.correctionSnapshot;
-    if (!recent || (args[1] && String(args[1]).toUpperCase() !== String(recent.letter || '').toUpperCase())) {
-      return await replyToMessage(message, '❌ Não encontrei um resultado corrigível recente. A correção só fica disponível por 2 minutos após a última partida finalizada.');
+    const finishedAtMs = new Date(recent?.finishedAt || '').getTime();
+    if (!recent || recent.guildId !== message.guild.id || !Number.isFinite(finishedAtMs) ||
+        Date.now() - finishedAtMs > VICTORY_CORRECTION_WINDOW_MS ||
+        (args[1] && String(args[1]).toUpperCase() !== String(recent.letter || '').toUpperCase())) {
+      return await replyToMessage(message, '❌ Não encontrei um resultado corrigível recente. A correção fica disponível por até 5 minutos após a última partida finalizada.');
     }
     if (recent.correctedFromTeam || !snapshot || Date.now() > Number(snapshot.expiresAt || 0)) {
-      return await replyToMessage(message, '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 2 minutos.');
+      return await replyToMessage(message, '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 5 minutos.');
     }
     if (String(recent.winnerTeam) === winnerTeam) {
       return await replyToMessage(message, `ℹ️ A Equipe ${winnerTeam} já está registrada como vencedora.`);
@@ -3056,7 +3060,7 @@ async function handleCorrectVictoryCommand(message, args = []) {
     if (currentMatchData.matches?.[recent.matchId]) {
       return await replyToMessage(message, '❌ Já existe uma nova partida ativa nesta sala. Não vou alterar os dados para evitar afetar o jogo atual.');
     }
-    const newestVictory = getRecentVictoryForGuild(systemMeta, message.guild.id);
+    const newestVictory = systemMeta?.recentVictory;
     if (newestVictory?.matchId !== recent.matchId || newestVictory?.finishedAt !== recent.finishedAt) {
       return await replyToMessage(message, '❌ Outra partida foi finalizada depois desta. Só posso corrigir o resultado mais recente.');
     }
@@ -3072,9 +3076,12 @@ async function handleCorrectVictoryCommand(message, args = []) {
 
     await cancelMvpVotesForMatch(message.guild, snapshot.match, recent.matchId);
     const freshMeta = await loadSystemMeta();
-    const freshVictory = getRecentVictoryForGuild(freshMeta, message.guild.id);
+    const freshVictory = freshMeta?.recentVictory;
     if (freshVictory?.matchId !== recent.matchId || freshVictory?.finishedAt !== recent.finishedAt) {
       return await replyToMessage(message, '❌ O histórico mudou durante a correção. Tente novamente após conferir a última partida.');
+    }
+    if (Date.now() > Number(snapshot.expiresAt || 0)) {
+      return await replyToMessage(message, '❌ O prazo de 5 minutos terminou antes de concluir a correção.');
     }
 
     const freshStats = await loadPlayerStats();
