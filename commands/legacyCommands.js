@@ -36,7 +36,7 @@ const {
   getRankedPlayersByMode, archiveCurrentSeason, resetStatsForNewSeason, 
   buildLobbyFromMatch, upsertPlayerStats, normalizePlayerModes, 
   movePlayersToTeamChannels, sendMatchStartAnnouncement, syncMvpRole, clearMvpRoles,
-  syncInfernalRolesAfterMatch, hasInfernalPriority, hasInfernalRouletteProtection, reconcileInfernalRoles, postInfernalAnnouncement, postRouletteAnnouncement, buildRulesEmbed, buildStaffEmbed, startMvpVote,
+  syncInfernalRolesAfterMatch, hasInfernalPriority, hasInfernalRouletteProtection, reconcileInfernalRoles, postInfernalAnnouncement, postRouletteAnnouncement, buildRulesEmbed, buildStaffEmbed, startMvpVote, cancelMvpVotesForMatch,
   postMvpAnnouncement, postMatchHistoryLog, buildPlayerCardEmbed,
   buildSeasonHistoryEmbed, formatCustomRecord,
   postPlayerLogs, postMatchSummaryToSeasonLog, postSeasonSummaryToSeasonLog, postSmurfAlerts,
@@ -117,6 +117,43 @@ function getVoteThreshold(teamSize) {
   return 6;                  // 5x5 Classic: maioria dos 10
 }
 const RECENT_VICTORY_WINDOW_MS = 2 * 60 * 1000;
+const VICTORY_CORRECTION_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
+
+function cloneJson(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function captureCorrectionPlayers(statsData, playerIds) {
+  const ids = new Set((playerIds || []).map(String));
+  return Object.entries(statsData?.players || {})
+    .filter(([, player]) => ids.has(String(player?.discordId || '')))
+    .map(([key, value]) => ({ key, value: cloneJson(value) }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+}
+
+function captureCorrectionMeta(systemMeta) {
+  return Object.fromEntries(VICTORY_CORRECTION_META_KEYS.map((key) => [key, {
+    present: Object.prototype.hasOwnProperty.call(systemMeta || {}, key),
+    value: cloneJson(systemMeta?.[key])
+  }]));
+}
+
+function restoreCorrectionPlayers(statsData, snapshot) {
+  const ids = new Set((snapshot.playerIds || []).map(String));
+  statsData.players ||= {};
+  for (const [key, player] of Object.entries(statsData.players)) {
+    if (ids.has(String(player?.discordId || ''))) delete statsData.players[key];
+  }
+  for (const { key, value } of snapshot.beforePlayers || []) statsData.players[key] = cloneJson(value);
+}
+
+function restoreCorrectionMeta(systemMeta, snapshot) {
+  for (const key of VICTORY_CORRECTION_META_KEYS) {
+    const value = snapshot?.[key];
+    if (!value?.present) delete systemMeta[key];
+    else systemMeta[key] = cloneJson(value.value);
+  }
+}
 
 function syncBaseMmrAcrossModes(playerStats, baseMmr) {
   return Object.fromEntries(
@@ -2989,6 +3026,85 @@ async function handleVictoryCommand(message, args) {
   }
 }
 
+async function handleCorrectVictoryCommand(message, args = []) {
+  try {
+    if (!isStaffOnly(message.member)) {
+      return await replyToMessage(message, '❌ Apenas a Staff pode corrigir o resultado de uma partida.');
+    }
+    const winnerTeam = String(args[0] || '');
+    if (!['1', '2'].includes(winnerTeam) || args.length > 2) {
+      return await replyToMessage(message, 'Use `!corrigervitoria <1|2> [A|B|C]` (ex.: `!corrigervitoria 1 A`).');
+    }
+
+    const systemMeta = await loadSystemMeta();
+    const recent = getRecentVictoryForGuild(systemMeta, message.guild.id);
+    const snapshot = recent?.correctionSnapshot;
+    if (!recent || (args[1] && String(args[1]).toUpperCase() !== String(recent.letter || '').toUpperCase())) {
+      return await replyToMessage(message, '❌ Não encontrei um resultado corrigível recente. A correção só fica disponível por 2 minutos após a última partida finalizada.');
+    }
+    if (recent.correctedFromTeam || !snapshot || Date.now() > Number(snapshot.expiresAt || 0)) {
+      return await replyToMessage(message, '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 2 minutos.');
+    }
+    if (String(recent.winnerTeam) === winnerTeam) {
+      return await replyToMessage(message, `ℹ️ A Equipe ${winnerTeam} já está registrada como vencedora.`);
+    }
+    if (!snapshot.match || !snapshot.match.teamOne?.length || !snapshot.match.teamTwo?.length) {
+      return await replyToMessage(message, '❌ Não há dados suficientes para restaurar esta partida com segurança.');
+    }
+
+    const currentMatchData = await loadCurrentMatch();
+    if (currentMatchData.matches?.[recent.matchId]) {
+      return await replyToMessage(message, '❌ Já existe uma nova partida ativa nesta sala. Não vou alterar os dados para evitar afetar o jogo atual.');
+    }
+    const newestVictory = getRecentVictoryForGuild(systemMeta, message.guild.id);
+    if (newestVictory?.matchId !== recent.matchId || newestVictory?.finishedAt !== recent.finishedAt) {
+      return await replyToMessage(message, '❌ Outra partida foi finalizada depois desta. Só posso corrigir o resultado mais recente.');
+    }
+
+    const statsData = await loadPlayerStats();
+    const currentPlayers = captureCorrectionPlayers(statsData, snapshot.playerIds);
+    if (JSON.stringify(currentPlayers) !== JSON.stringify(snapshot.afterPlayers || [])) {
+      return await replyToMessage(message, '❌ As estatísticas destes jogadores mudaram depois da partida. Não vou sobrescrever alterações posteriores; ajuste o PDL manualmente com `!pdl`.');
+    }
+    if (JSON.stringify(captureCorrectionMeta(systemMeta)) !== JSON.stringify(snapshot.afterSystemMeta || {})) {
+      return await replyToMessage(message, '❌ Missões, duelos ou resumo semanal mudaram depois da partida. Não vou sobrescrever esses dados; peça à Staff para revisar o caso.');
+    }
+
+    await cancelMvpVotesForMatch(message.guild, snapshot.match, recent.matchId);
+    const freshMeta = await loadSystemMeta();
+    const freshVictory = getRecentVictoryForGuild(freshMeta, message.guild.id);
+    if (freshVictory?.matchId !== recent.matchId || freshVictory?.finishedAt !== recent.finishedAt) {
+      return await replyToMessage(message, '❌ O histórico mudou durante a correção. Tente novamente após conferir a última partida.');
+    }
+
+    const freshStats = await loadPlayerStats();
+    if (JSON.stringify(captureCorrectionPlayers(freshStats, snapshot.playerIds)) !== JSON.stringify(snapshot.afterPlayers || [])) {
+      return await replyToMessage(message, '❌ As estatísticas mudaram durante a correção. Nenhuma alteração foi aplicada.');
+    }
+    restoreCorrectionPlayers(freshStats, snapshot);
+    restoreCorrectionMeta(freshMeta, snapshot.beforeSystemMeta || {});
+    freshMeta.recentVictories = (Array.isArray(freshMeta.recentVictories) ? freshMeta.recentVictories : [])
+      .filter((entry) => !(entry?.guildId === recent.guildId && entry?.matchId === recent.matchId && entry?.finishedAt === recent.finishedAt));
+    freshMeta.recentVictory = freshMeta.recentVictories[0] || null;
+    currentMatchData.matches ||= {};
+    currentMatchData.matches[recent.matchId] = {
+      match: cloneJson(snapshot.match),
+      palpites: cloneJson(snapshot.palpites || {})
+    };
+    await savePlayerStats(freshStats);
+    await saveSystemMeta(freshMeta);
+    await saveCurrentMatch(currentMatchData);
+
+    message._isVictoryCorrection = { fromTeam: String(recent.winnerTeam) };
+    await handleVictoryCommand(message, [winnerTeam, String(recent.letter || '')].filter(Boolean));
+  } catch (error) {
+    console.error('[ERRO] !corrigervitoria:', error);
+    await replyToMessage(message, `❌ Erro ao corrigir o resultado: ${error.message}.`);
+  } finally {
+    if (message.deletable) await message.delete().catch(() => null);
+  }
+}
+
 async function handleSeasonHistoryCommand(message, args = []) {
   const history = await loadSeasonHistory();
   if (args.length === 0) {
@@ -3800,7 +3916,7 @@ module.exports = {
   handleTopStreakCommand, handleSeasonHistoryCommand, handlePlayerCardCommand, handleHelpCommand, handleLeaveCommand, handleRemoveCommand,
   handleResetCommand, handleCleanupRoomsCommand, handleSeasonResetCommand, handleOfficialSeasonStartCommand,
   handleUndoSeasonResetCommand, handleRestoreArchivedPeriodCommand, handleCancelStartCommand, handleStartCommand,
-  handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleOnboardingCommand, handleClearCommand,
+  handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleCorrectVictoryCommand, handleOnboardingCommand, handleClearCommand,
   buildOnboardingGuideEmbed,
   handleRegisterCommand, handleNickUpdateCommand, handleNickSmurfCommand, handleSyncPlayerRankCommand, handleManualRankCommand, handleVoteCommand, pendingAutoStarts, triggerAutoStart,
   handleRematchCommand, handleRouletteCommand, handleRoletaSairCommand, handleRulesCommand, handleStaffCommand, handleStaff2Command, handlePdlCommand,

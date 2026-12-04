@@ -1,3 +1,11 @@
+## Atualização de sessão — 2026-12-04 (correção de resultado `!vitoria`)
+
+- Criado `!corrigervitoria <1|2> [A|B|C]` (também aceita `!corrigirvitoria`), restrito à Staff. Exemplo: após registrar `!vitoria 2 A` por engano, usar `!corrigervitoria 1 A`.
+- A correção só atua no resultado mais recente, por até 2 minutos e uma vez. A vitória comum grava snapshot temporário dos registros dos jogadores e de `missoes`, `duelos`, `sextaRank` e `weeklySummary`; a correção restaura esses valores e reaplica o resultado correto. Preserva palpites, reprocessa PDL/estatísticas e substitui a votação de MVP.
+- Para evitar sobrescrever atividade posterior, o comando recusa a correção se houver nova partida ativa na sala ou se estatísticas, missões, duelos ou resumo semanal mudaram após a vitória. O snapshot da partida corrigida é descartado.
+- Arquivos: `commands/handlers/victoryCommandHandlers.js`, `commands/legacyCommands.js`, `utils/lobbyUtils.js`, `index.js`; sintaxe validada com `node --check` e `git diff --check`. Testes não executados. Dados em `database/` e mudanças de `lcl-bot/` permanecem fora deste commit.
+- Solicitado commit/push e reinício do processo local do bot nesta sessão; registrar hash e estado do processo após concluir.
+
 ## Atualização de sessão — 2026-12-03 (revisão das Ondas 1/3 + SEO)
 
 - A auditoria confirmou que ranking de qualificação, pódio anterior, páginas `/jogador/:slug`, SEO, páginas de conteúdo, dashboard logado, conversão, convites 3/5/7 e bloco Nitro Booster separado do Clube já estavam implementados no checkout.

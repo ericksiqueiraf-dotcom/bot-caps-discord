@@ -965,6 +965,10 @@ async function processCommand(message, rawContent) {
       case 'resultado':
         await handlers.handleVictoryCommand(message, args);
         break;
+      case 'corrigervitoria':
+      case 'corrigirvitoria':
+        await handlers.handleCorrectVictoryCommand(message, args);
+        break;
       case 'sincronizar-cargos':
       case 'sync':
         if (['elo', 'todos', 'riot'].includes(String(args[0] || '').toLowerCase())) {

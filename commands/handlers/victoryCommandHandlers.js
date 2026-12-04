@@ -4,6 +4,28 @@ const {
   recordWeeklyActivity
 } = require('../../utils/lobbyUtils');
 
+const CORRECTION_SYSTEM_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
+
+function cloneJson(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function capturePlayerRecords(statsData, playerIds) {
+  const ids = new Set((playerIds || []).map(String));
+  const records = [];
+  for (const [key, player] of Object.entries(statsData?.players || {})) {
+    if (ids.has(String(player?.discordId || ''))) records.push({ key, value: cloneJson(player) });
+  }
+  return records;
+}
+
+function captureCorrectionMeta(systemMeta) {
+  return Object.fromEntries(CORRECTION_SYSTEM_META_KEYS.map((key) => [key, {
+    present: Object.prototype.hasOwnProperty.call(systemMeta || {}, key),
+    value: cloneJson(systemMeta?.[key])
+  }]));
+}
+
 async function handleVictoryCommandFlow({
   message,
   args,
@@ -87,6 +109,17 @@ async function handleVictoryCommandFlow({
 
   const [matchId, entry] = matchEntry;
   const match = entry.match;
+  const correctionMatch = cloneJson(match);
+  const correctionPalpites = cloneJson(entry.palpites || {});
+  const correctionPlayerIds = [...new Set([
+    ...(match.teamOne || []).map((player) => String(player.discordId)),
+    ...(match.teamTwo || []).map((player) => String(player.discordId)),
+    ...Object.keys(entry.palpites || {}).map(String)
+  ])];
+  const correctionStatsBefore = await loadPlayerStats();
+  const correctionSystemMetaBefore = await loadSystemMeta();
+  const correctionSnapshotBeforePlayers = capturePlayerRecords(correctionStatsBefore, correctionPlayerIds);
+  const correctionSnapshotBeforeMeta = captureCorrectionMeta(correctionSystemMetaBefore);
   console.log(`[VITORIA] Sala ${match.letter} (${match.mode} ${match.format}) | equipe ${winningTeam} | comando: ${args.join(' ')}`);
   const victoryResult = await registerVictory({
     guildId: message.guild.id,
@@ -143,7 +176,9 @@ async function handleVictoryCommandFlow({
     match.waitingChannelId
   ]);
 
-  await replyToMessage(message, `Vitoria registrada para a Equipe ${winningTeam}!`);
+  await replyToMessage(message, message._isVictoryCorrection
+    ? `✅ Resultado corrigido: a Equipe ${winningTeam} venceu. Estatísticas e placares foram recalculados.`
+    : `Vitoria registrada para a Equipe ${winningTeam}!`);
   const extras = [];
   for (const w of victoryResult.winners || []) {
     if (Number(w.firstWinBonus) > 0) extras.push(`🌅 <@${w.discordId}>: primeira vitória do dia (+${w.firstWinBonus} PDL)!`);
@@ -175,7 +210,11 @@ async function handleVictoryCommandFlow({
     letter: match.letter || null,
     startedAt: match.createdAt || '',
     finishedAt,
-    ...finishedTeams
+    ...finishedTeams,
+    ...(message._isVictoryCorrection ? {
+      correctedFromTeam: String(message._isVictoryCorrection.fromTeam || ''),
+      correctionSnapshot: null
+    } : {})
   };
   // Historico curto das ultimas partidas finalizadas (p/ site e !rematch <letra>).
   // matchId identifica a sala/lobby e se repete em partidas futuras; não deduplicar por ele.
@@ -186,11 +225,24 @@ async function handleVictoryCommandFlow({
   // Nova partida finalizada = roleta liberada de novo p/ esse matchId.
   const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
     .filter((h) => h && h.matchId !== matchId);
+  const systemMetaAfterVictory = { ...systemMeta, roletaHistory };
+  if (!message._isVictoryCorrection) {
+    const correctionStatsAfter = await loadPlayerStats();
+    finishedEntry.correctionSnapshot = {
+      expiresAt: Date.now() + 2 * 60 * 1000,
+      match: correctionMatch,
+      palpites: correctionPalpites,
+      playerIds: correctionPlayerIds,
+      beforePlayers: correctionSnapshotBeforePlayers,
+      afterPlayers: capturePlayerRecords(correctionStatsAfter, correctionPlayerIds),
+      beforeSystemMeta: correctionSnapshotBeforeMeta,
+      afterSystemMeta: captureCorrectionMeta(systemMetaAfterVictory)
+    };
+  }
   await saveSystemMeta({
-    ...systemMeta,
+    ...systemMetaAfterVictory,
     recentVictory: finishedEntry,
-    recentVictories,
-    roletaHistory
+    recentVictories
   });
 
   await postMatchHistoryLog(message.guild, {
@@ -209,7 +261,7 @@ async function handleVictoryCommandFlow({
   // Estatisticas reais da partida (KDA/CS/ouro/dano/visao/Nota CAPS).
   // Busca em background com retry porque a Riot demora a indexar a custom.
   // Nunca quebra o !vitoria.
-  if (typeof publishMatchStats === 'function') {
+  if (!message._isVictoryCorrection && typeof publishMatchStats === 'function') {
     try {
       publishMatchStats({ guild: message.guild, match, winningTeam, deps: { loadPlayerStats } });
     } catch (error) {

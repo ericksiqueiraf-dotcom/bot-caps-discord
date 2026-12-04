@@ -1760,6 +1760,34 @@ async function startMvpVote(guild, match, winners = [], losers = [], context = {
   mvpVoteTimeouts.set(voteId, timeoutId);
 }
 
+async function cancelMvpVotesForMatch(guild, match = {}, matchId = '') {
+  const targetMatchId = String(matchId || match.matchId || '');
+  const targetLetter = String(match.letter || 'A').toUpperCase();
+  const targetStartedAt = String(match.createdAt || '');
+  let cancelled = 0;
+  for (const [voteId, session] of pendingMvpVotes.entries()) {
+    if (String(session.matchId || '') !== targetMatchId ||
+        String(session.letter || 'A').toUpperCase() !== targetLetter ||
+        (targetStartedAt && String(session.startedAt || '') !== targetStartedAt) ||
+        session.closed) continue;
+    session.closed = true;
+    const timeoutId = mvpVoteTimeouts.get(voteId);
+    if (timeoutId) clearTimeout(timeoutId);
+    mvpVoteTimeouts.delete(voteId);
+    pendingMvpVotes.delete(voteId);
+    const channel = await global.discordClient?.channels?.fetch(session.channelId).catch(() => null);
+    const message = session.messageId && channel?.isTextBased()
+      ? await channel.messages.fetch(session.messageId).catch(() => null)
+      : null;
+    if (message) {
+      await message.edit({ content: '⚠️ O resultado desta partida foi corrigido. Esta votação de MVP foi cancelada.', components: [] }).catch(() => null);
+    }
+    cancelled += 1;
+  }
+  if (cancelled > 0) await persistPendingMvpVotes();
+  return cancelled;
+}
+
 async function handleMvpVoteInteraction(interaction) {
   const voteId = String(interaction.customId || '').split(':')[1];
   const session = pendingMvpVotes.get(voteId);
@@ -2031,7 +2059,7 @@ const RULES_SECTIONS = [
 const STAFF_SECTIONS = [
   {
     name: '⚔️ Partida — conduzir o jogo',
-    value: '`!start A` • Inicia a sala A manualmente (quando não iniciou sozinha).\n`!cancelarstart A` • Cancela a contagem de início (jogadores ficam na fila).\n`!vitoria 1 A` • Registra o time 1 como vencedor da sala A (pós-jogo). Na **SEXTA CAPS ARENA** (sex 08h–23h59) vale **PDL em dobro**.\n`!rematch A` • Volta os 10 da sala A para novo lobby, com times reequilibrados.\n🔥 **FDS LCL (automático):** sex 08h abre a fila LCL e liga o LCL BOT; dom 23h59 fecha, posta o ranking e desliga.'
+    value: '`!start A` • Inicia a sala A manualmente (quando não iniciou sozinha).\n`!cancelarstart A` • Cancela a contagem de início (jogadores ficam na fila).\n`!vitoria 1 A` • Registra o time 1 como vencedor da sala A (pós-jogo). Na **SEXTA CAPS ARENA** (sex 08h–23h59) vale **PDL em dobro**.\n`!corrigervitoria 2 A` • Corrige o último resultado da sala A (disponível por 2 min, uma vez).\n`!rematch A` • Volta os 10 da sala A para novo lobby, com times reequilibrados.\n🔥 **FDS LCL (automático):** sex 08h abre a fila LCL e liga o LCL BOT; dom 23h59 fecha, posta o ranking e desliga.'
   },
   {
     name: '🎯 Roleta — vagas da próxima (Sala de Espera)',
@@ -4303,6 +4331,7 @@ module.exports = {
   getRouletteWarnMs,
   getRouletteAnnounceChannelId,
   startMvpVote,
+  cancelMvpVotesForMatch,
   handleMvpVoteInteraction,
   resumePendingMvpVotes,
   THEME,
