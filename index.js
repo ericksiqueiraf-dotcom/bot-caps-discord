@@ -965,8 +965,10 @@ async function processCommand(message, rawContent) {
       case 'resultado':
         await handlers.handleVictoryCommand(message, args);
         break;
-      case 'corrigervitoria':
       case 'corrigirvitoria':
+        await handlers.handleCorrectVictoryCommand(message, args);
+        break;
+      case 'corrigervitoria': // Alias legado; a grafia correta é corrigirvitoria.
         await handlers.handleCorrectVictoryCommand(message, args);
         break;
       case 'sincronizar-cargos':

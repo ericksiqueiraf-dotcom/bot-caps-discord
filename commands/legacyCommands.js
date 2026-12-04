@@ -3033,7 +3033,7 @@ async function handleCorrectVictoryCommand(message, args = []) {
     }
     const winnerTeam = String(args[0] || '');
     if (!['1', '2'].includes(winnerTeam) || args.length > 2) {
-      return await replyToMessage(message, 'Use `!corrigervitoria <1|2> [A|B|C]` (ex.: `!corrigervitoria 1 A`).');
+      return await replyToMessage(message, 'Use `!corrigirvitoria <1|2> [A|B|C]` (ex.: `!corrigirvitoria 1 A`).');
     }
 
     const systemMeta = await loadSystemMeta();
@@ -3098,7 +3098,7 @@ async function handleCorrectVictoryCommand(message, args = []) {
     message._isVictoryCorrection = { fromTeam: String(recent.winnerTeam) };
     await handleVictoryCommand(message, [winnerTeam, String(recent.letter || '')].filter(Boolean));
   } catch (error) {
-    console.error('[ERRO] !corrigervitoria:', error);
+    console.error('[ERRO] !corrigirvitoria:', error);
     await replyToMessage(message, `❌ Erro ao corrigir o resultado: ${error.message}.`);
   } finally {
     if (message.deletable) await message.delete().catch(() => null);
