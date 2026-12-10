@@ -177,7 +177,7 @@ async function handleVictoryCommandFlow({
   ]);
 
   await replyToMessage(message, message._isVictoryCorrection
-    ? `✅ Resultado corrigido: a Equipe ${winningTeam} venceu. Estatísticas e placares foram recalculados.`
+    ? `✅ Resultado corrigido${message._isVictoryCorrection.forced ? ' (forçado)' : ''}: a Equipe ${winningTeam} venceu. Estatísticas e placares foram recalculados.`
     : `Vitoria registrada para a Equipe ${winningTeam}!`);
   const extras = [];
   for (const w of victoryResult.winners || []) {

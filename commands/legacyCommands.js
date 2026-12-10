@@ -1748,7 +1748,8 @@ async function handleClubeAdminCommand(message) {
 
 async function handleConviteCommand(message) {
   try {
-    const { ensureInvitesStore, getRecruiterStats } = require('../services/convitesService');
+    const { ensureInvitesStore, getRecruiterStats, RECRUIT_THRESHOLDS } = require('../services/convitesService');
+    const [metaRecrutador, metaDestaque, metaLendario] = RECRUIT_THRESHOLDS;
     const systemMeta = await loadSystemMeta();
     const store = ensureInvitesStore(systemMeta);
 
@@ -1773,7 +1774,7 @@ async function handleConviteCommand(message) {
     const stats = getRecruiterStats(store, message.author.id);
     await replyToMessage(message,
       `🔗 Seu link pessoal: ${invite.url}\n` +
-      `Traga gente e ganhe: **3** = cargo 🌱 Recrutador • **5** = destaque na Arena • **7** = **7 dias de 👑 Lendário grátis**\n` +
+      `Traga gente e ganhe: **${metaRecrutador}** = cargo 🌱 Recrutador • **${metaDestaque}** = destaque na Arena • **${metaLendario}** = **7 dias de 👑 Lendário grátis**\n` +
       `Você já trouxe **${stats.lifetime}** (${stats.month} este mês). Use \`!topconvites\` para ver o ranking.`
     );
   } catch (error) {
@@ -1784,7 +1785,8 @@ async function handleConviteCommand(message) {
 
 async function handleTopConvitesCommand(message) {
   try {
-    const { ensureInvitesStore, getMonthlyTop, monthKey } = require('../services/convitesService');
+    const { ensureInvitesStore, getMonthlyTop, monthKey, RECRUIT_THRESHOLDS } = require('../services/convitesService');
+    const [metaRecrutador, metaDestaque, metaLendario] = RECRUIT_THRESHOLDS;
     const systemMeta = await loadSystemMeta();
     const store = ensureInvitesStore(systemMeta);
     const month = monthKey();
@@ -1797,7 +1799,7 @@ async function handleTopConvitesCommand(message) {
     const embed = new EmbedBuilder()
       .setColor(THEME?.RANK ?? '#FFD700')
       .setTitle(`🔗 Top convites — ${month.slice(5)}/${month.slice(0, 4)}`)
-      .setDescription(lines.join('\n') + '\n\nMetas: 3 = 🌱 Recrutador • 5 = destaque • 7 = 7 dias de 👑 Lendário grátis')
+      .setDescription(lines.join('\n') + `\n\nMetas: ${metaRecrutador} = 🌱 Recrutador • ${metaDestaque} = destaque • ${metaLendario} = 7 dias de 👑 Lendário grátis`)
       .setFooter({ text: `${FOOTER_PREFIX} • zera todo dia 1º` })
       .setTimestamp();
     await replyToMessage(message, { embeds: [embed] });
@@ -3027,27 +3029,46 @@ async function handleVictoryCommand(message, args) {
   }
 }
 
+const FORCE_CORRECTION_WORDS = new Set(['forcar', 'forçar', 'force']);
+
+function parseVictoryCorrectionArgs(args = []) {
+  const force = args.some((arg) => FORCE_CORRECTION_WORDS.has(String(arg).toLowerCase()));
+  const positional = args.filter((arg) => !FORCE_CORRECTION_WORDS.has(String(arg).toLowerCase()));
+  const winnerTeam = String(positional[0] || '');
+  const letter = String(positional[1] || '').toUpperCase();
+  if (!['1', '2'].includes(winnerTeam) || positional.length > 2) {
+    return { ok: false, force };
+  }
+  return { ok: true, force, winnerTeam, letter };
+}
+
 async function handleCorrectVictoryCommand(message, args = []) {
   try {
     if (!isStaffOnly(message.member)) {
       return await replyToMessage(message, '❌ Apenas a Staff pode corrigir o resultado de uma partida.');
     }
-    const winnerTeam = String(args[0] || '');
-    if (!['1', '2'].includes(winnerTeam) || args.length > 2) {
-      return await replyToMessage(message, 'Use `!corrigirvitoria <1|2> [A|B|C]` (ex.: `!corrigirvitoria 1 A`).');
+    const parsed = parseVictoryCorrectionArgs(args);
+    if (!parsed.ok) {
+      return await replyToMessage(message, 'Use `!corrigirvitoria <1|2> [A|B|C] [forcar]` (ex.: `!corrigirvitoria 1 A forcar`).');
     }
+    const { force, winnerTeam, letter: letterArg } = parsed;
 
     const systemMeta = await loadSystemMeta();
     const recent = systemMeta?.recentVictory;
     const snapshot = recent?.correctionSnapshot;
     const finishedAtMs = new Date(recent?.finishedAt || '').getTime();
-    if (!recent || recent.guildId !== message.guild.id || !Number.isFinite(finishedAtMs) ||
-        Date.now() - finishedAtMs > VICTORY_CORRECTION_WINDOW_MS ||
-        (args[1] && String(args[1]).toUpperCase() !== String(recent.letter || '').toUpperCase())) {
-      return await replyToMessage(message, '❌ Não encontrei um resultado corrigível recente. A correção fica disponível por até 5 minutos após a última partida finalizada.');
+    const expiredByWindow = !Number.isFinite(finishedAtMs) || Date.now() - finishedAtMs > VICTORY_CORRECTION_WINDOW_MS;
+    if (!recent || recent.guildId !== message.guild.id ||
+        (!force && expiredByWindow) ||
+        (letterArg && letterArg !== String(recent.letter || '').toUpperCase())) {
+      return await replyToMessage(message, force
+        ? '❌ Não encontrei o último resultado para forçar. Confira se ele ainda é a partida mais recente.'
+        : '❌ Não encontrei um resultado corrigível recente. A correção fica disponível por até 5 minutos após a última partida finalizada.');
     }
-    if (recent.correctedFromTeam || !snapshot || Date.now() > Number(snapshot.expiresAt || 0)) {
-      return await replyToMessage(message, '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 5 minutos.');
+    if (recent.correctedFromTeam || !snapshot || (!force && Date.now() > Number(snapshot.expiresAt || 0))) {
+      return await replyToMessage(message, force
+        ? '❌ Este resultado já foi corrigido uma vez. Não dá para forçar outra correção.'
+        : '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 5 minutos.');
     }
     if (String(recent.winnerTeam) === winnerTeam) {
       return await replyToMessage(message, `ℹ️ A Equipe ${winnerTeam} já está registrada como vencedora.`);
@@ -3066,12 +3087,14 @@ async function handleCorrectVictoryCommand(message, args = []) {
     }
 
     const statsData = await loadPlayerStats();
-    const currentPlayers = captureCorrectionPlayers(statsData, snapshot.playerIds);
-    if (JSON.stringify(currentPlayers) !== JSON.stringify(snapshot.afterPlayers || [])) {
-      return await replyToMessage(message, '❌ As estatísticas destes jogadores mudaram depois da partida. Não vou sobrescrever alterações posteriores; ajuste o PDL manualmente com `!pdl`.');
-    }
-    if (JSON.stringify(captureCorrectionMeta(systemMeta)) !== JSON.stringify(snapshot.afterSystemMeta || {})) {
-      return await replyToMessage(message, '❌ Missões, duelos ou resumo semanal mudaram depois da partida. Não vou sobrescrever esses dados; peça à Staff para revisar o caso.');
+    if (!force) {
+      const currentPlayers = captureCorrectionPlayers(statsData, snapshot.playerIds);
+      if (JSON.stringify(currentPlayers) !== JSON.stringify(snapshot.afterPlayers || [])) {
+        return await replyToMessage(message, '❌ As estatísticas destes jogadores mudaram depois da partida. Não vou sobrescrever alterações posteriores; ajuste o PDL manualmente com `!pdl` ou use `!corrigirvitoria <1|2> [letra] forcar` para forçar.');
+      }
+      if (JSON.stringify(captureCorrectionMeta(systemMeta)) !== JSON.stringify(snapshot.afterSystemMeta || {})) {
+        return await replyToMessage(message, '❌ Missões, duelos ou resumo semanal mudaram depois da partida. Não vou sobrescrever esses dados; use `!corrigirvitoria <1|2> [letra] forcar` para forçar.');
+      }
     }
 
     await cancelMvpVotesForMatch(message.guild, snapshot.match, recent.matchId);
@@ -3080,13 +3103,16 @@ async function handleCorrectVictoryCommand(message, args = []) {
     if (freshVictory?.matchId !== recent.matchId || freshVictory?.finishedAt !== recent.finishedAt) {
       return await replyToMessage(message, '❌ O histórico mudou durante a correção. Tente novamente após conferir a última partida.');
     }
-    if (Date.now() > Number(snapshot.expiresAt || 0)) {
+    if (!force && Date.now() > Number(snapshot.expiresAt || 0)) {
       return await replyToMessage(message, '❌ O prazo de 5 minutos terminou antes de concluir a correção.');
     }
 
     const freshStats = await loadPlayerStats();
-    if (JSON.stringify(captureCorrectionPlayers(freshStats, snapshot.playerIds)) !== JSON.stringify(snapshot.afterPlayers || [])) {
+    if (!force && JSON.stringify(captureCorrectionPlayers(freshStats, snapshot.playerIds)) !== JSON.stringify(snapshot.afterPlayers || [])) {
       return await replyToMessage(message, '❌ As estatísticas mudaram durante a correção. Nenhuma alteração foi aplicada.');
+    }
+    if (force) {
+      console.log(`[CORRECAO] Forçada por ${message.author.id} na partida ${recent.matchId} (sala ${recent.letter || '?'}).`);
     }
     restoreCorrectionPlayers(freshStats, snapshot);
     restoreCorrectionMeta(freshMeta, snapshot.beforeSystemMeta || {});
@@ -3102,7 +3128,7 @@ async function handleCorrectVictoryCommand(message, args = []) {
     await saveSystemMeta(freshMeta);
     await saveCurrentMatch(currentMatchData);
 
-    message._isVictoryCorrection = { fromTeam: String(recent.winnerTeam) };
+    message._isVictoryCorrection = { fromTeam: String(recent.winnerTeam), forced: force };
     await handleVictoryCommand(message, [winnerTeam, String(recent.letter || '')].filter(Boolean));
   } catch (error) {
     console.error('[ERRO] !corrigirvitoria:', error);
@@ -3924,6 +3950,7 @@ module.exports = {
   handleResetCommand, handleCleanupRoomsCommand, handleSeasonResetCommand, handleOfficialSeasonStartCommand,
   handleUndoSeasonResetCommand, handleRestoreArchivedPeriodCommand, handleCancelStartCommand, handleStartCommand,
   handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleCorrectVictoryCommand, handleOnboardingCommand, handleClearCommand,
+  parseVictoryCorrectionArgs,
   buildOnboardingGuideEmbed,
   handleRegisterCommand, handleNickUpdateCommand, handleNickSmurfCommand, handleSyncPlayerRankCommand, handleManualRankCommand, handleVoteCommand, pendingAutoStarts, triggerAutoStart,
   handleRematchCommand, handleRouletteCommand, handleRoletaSairCommand, handleRulesCommand, handleStaffCommand, handleStaff2Command, handlePdlCommand,

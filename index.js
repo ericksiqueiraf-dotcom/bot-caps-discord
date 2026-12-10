@@ -138,6 +138,14 @@ function buildSlashCommands() {
       .addUserOption((option) => option.setName('jogador').setDescription('Jogador').setRequired(true))
       .addIntegerOption((option) => option.setName('valor').setDescription('Ex: -50').setRequired(true).setMinValue(-500).setMaxValue(500))
       .addStringOption((option) => option.setName('motivo').setDescription('Motivo').setRequired(false)),
+    new SlashCommandBuilder().setName('corrigirvitoria').setDescription('Corrige o vencedor da última partida (staff).')
+      .addIntegerOption((option) => option.setName('equipe').setDescription('Equipe vencedora correta').setRequired(true)
+        .addChoices(
+          { name: 'Equipe 1', value: 1 },
+          { name: 'Equipe 2', value: 2 }
+        ))
+      .addStringOption((option) => option.setName('sala').setDescription('Letra da sala, ex.: A (opcional)').setRequired(false))
+      .addBooleanOption((option) => option.setName('forcar').setDescription('Força mesmo após o MVP votado ou o prazo de 5 minutos').setRequired(false)),
     new SlashCommandBuilder().setName('presentear').setDescription('Dá dias de clube de presente (só Admin).')
       .addUserOption((option) => option.setName('usuario').setDescription('Quem recebe').setRequired(true))
       .addStringOption((option) => option.setName('tier').setDescription('Tier').setRequired(true)
@@ -1446,6 +1454,18 @@ client.on('interactionCreate', async (interaction) => {
         await handlers.handlePdlCommand(context, [String(pdlValor), ...(pdlMotivo ? [pdlMotivo] : [])], pdlUser || null);
         break;
       }
+      case 'corrigirvitoria': {
+        const correcaoEquipe = interaction.options.getInteger('equipe');
+        const correcaoSala = interaction.options.getString('sala');
+        const correcaoForcar = interaction.options.getBoolean('forcar');
+        const correcaoArgs = [
+          String(correcaoEquipe),
+          ...(correcaoSala ? [correcaoSala] : []),
+          ...(correcaoForcar ? ['forcar'] : [])
+        ];
+        await handlers.handleCorrectVictoryCommand(context, correcaoArgs);
+        break;
+      }
       case 'presentear': {
         const presenteUser = interaction.options.getUser('usuario');
         const presenteTier = interaction.options.getString('tier');
@@ -1683,6 +1703,7 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
   try {
     const { RECRUIT_THRESHOLDS } = require('./services/convitesService');
     const [metaRecrutador, metaDestaque, metaLendario] = RECRUIT_THRESHOLDS;
+    const diasVip = 7; // duração do VIP grátis por recrutamento
     const inviter = await guild.members.fetch(inviterId).catch(() => null);
     if (!inviter) return;
     const findOrCreateRole = async (name) => {
@@ -1706,9 +1727,9 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
         await news.send(`🌟 ${inviter} é o novo **destaque de recrutamento** com **${lifetime} convites**! Traga gente com \`!convite\` e tome o lugar.`).catch(() => null);
       }
     }
-    if (unlocked.includes(7)) {
+    if (unlocked.includes(metaLendario)) {
       const lendarioRole = guild.roles.cache.find((r) => r.name === '👑 Lendário');
-      if (lendarioRole) await inviter.roles.add(lendarioRole, 'Meta de 7 convites: 7 dias de Lendário').catch(() => null);
+      if (lendarioRole) await inviter.roles.add(lendarioRole, `Meta de ${metaLendario} convites: ${diasVip} dias de Lendário`).catch(() => null);
       const { loadVipSubscriptions, saveVipSubscriptions } = require('./services/dataService');
       const { subscriptions } = await loadVipSubscriptions();
       const now = Date.now();
@@ -1719,20 +1740,20 @@ async function grantRecruitRewards(guild, inviterId, lifetime, unlocked) {
         tierKey: 'lendario',
         status: 'active',
         startedAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
+        expiresAt: new Date(now + diasVip * 24 * 3600 * 1000).toISOString(),
         free: true
       });
       await saveVipSubscriptions({ subscriptions });
     }
-    const festa = unlocked.includes(7)
-      ? '\n🏆 **7 dias de 👑 Lendário ativos!** Aproveite!'
-      : unlocked.includes(5)
-        ? `\n🌟 Você é o **DESTAQUE** da Arena! Faltam **${7 - lifetime}** para os 7 dias de VIP.`
-        : unlocked.includes(3)
-          ? `\n🌱 Cargo **Recrutador** garantido! Faltam **${5 - lifetime}** para o destaque.`
+    const festa = unlocked.includes(metaLendario)
+      ? `\n🏆 **${diasVip} dias de 👑 Lendário ativos!** Aproveite!`
+      : unlocked.includes(metaDestaque)
+        ? `\n🌟 Você é o **DESTAQUE** da Arena! Faltam **${metaLendario - lifetime}** para os ${diasVip} dias de VIP.`
+        : unlocked.includes(metaRecrutador)
+          ? `\n🌱 Cargo **Recrutador** garantido! Faltam **${metaDestaque - lifetime}** para o destaque.`
           : '';
     await inviter.send(
-      `🔗 **Recrutamento CAPS Arena**\nVocê já trouxe **${lifetime} pessoa(s)**! Metas: 3 = 🌱 Recrutador • 5 = destaque • 7 = 7 dias de 👑 Lendário grátis.${festa}`
+      `🔗 **Recrutamento CAPS Arena**\nVocê já trouxe **${lifetime} pessoa(s)**! Metas: ${metaRecrutador} = 🌱 Recrutador • ${metaDestaque} = destaque • ${metaLendario} = ${diasVip} dias de 👑 Lendário grátis.${festa}`
     ).catch(() => null);
   } catch (error) {
     console.error('[CONVITE] Erro nas recompensas:', error.message);
