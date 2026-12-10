@@ -25,6 +25,7 @@ async function handleVictoryCommandFlow({
     deleteManagedChannelsForLobby,
     updateQueueDashboard,
     saveSystemMeta,
+    withQueueOperationLock,
     postMatchHistoryLog,
     getSeasonDisplayLabel,
     loadSeasonMeta,
@@ -137,7 +138,6 @@ async function handleVictoryCommandFlow({
     teamOne: (match.teamOne || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname })),
     teamTwo: (match.teamTwo || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname }))
   };
-  const systemMeta = await loadSystemMeta();
   const finishedEntry = {
     guildId: message.guild.id,
     matchId,
@@ -150,18 +150,31 @@ async function handleVictoryCommandFlow({
   };
   // Historico curto das ultimas partidas finalizadas (p/ !rematch <letra>).
   // O recentVictory (ultima) e mantido como antes para o anti-duplo do !vitoria.
-  const recentVictories = [finishedEntry, ...((systemMeta.recentVictories || []).filter((e) => e && e.matchId !== matchId))].slice(0, 5);
-  // O matchId e o ID do lobby (ex: classic-5x5-a) e se repete a cada jogo da mesma sala.
-  // Sem limpar aqui, a roleta do jogo anterior bloquearia para sempre ("ja foi roletada").
-  // Nova partida finalizada = roleta liberada de novo p/ esse matchId.
-  const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
-    .filter((h) => h && h.matchId !== matchId);
-  await saveSystemMeta({
-    ...systemMeta,
-    recentVictory: finishedEntry,
-    recentVictories,
-    roletaHistory
-  });
+  const saveRecentVictory = async () => {
+    // Recarrega dentro do lock: partidas A e B podem terminar juntas, e
+    // salvar o documento inteiro com duas leituras antigas fazia uma sala
+    // sobrescrever o resultado recém-gravado pela outra.
+    const systemMeta = await loadSystemMeta();
+    const recentVictories = [finishedEntry, ...((systemMeta.recentVictories || []).filter((e) => e && e.matchId !== matchId))]
+      .sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0))
+      .slice(0, 5);
+    // O matchId e o ID do lobby (ex: classic-5x5-a) e se repete a cada jogo da mesma sala.
+    // Sem limpar aqui, a roleta do jogo anterior bloquearia para sempre ("ja foi roletada").
+    // Nova partida finalizada = roleta liberada de novo p/ esse matchId.
+    const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
+      .filter((h) => h && h.matchId !== matchId);
+    await saveSystemMeta({
+      ...systemMeta,
+      recentVictory: finishedEntry,
+      recentVictories,
+      roletaHistory
+    });
+  };
+  if (typeof withQueueOperationLock === 'function') {
+    await withQueueOperationLock(`${message.guild.id}:recent-victories`, saveRecentVictory);
+  } else {
+    await saveRecentVictory();
+  }
 
   await postMatchHistoryLog(message.guild, {
     winningTeam,

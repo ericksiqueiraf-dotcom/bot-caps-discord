@@ -1354,6 +1354,7 @@ async function handleVictoryCommand(message, args) {
         deleteManagedChannelsForLobby,
         updateQueueDashboard,
         saveSystemMeta,
+        withQueueOperationLock,
         postMatchHistoryLog,
         getSeasonDisplayLabel,
         loadSeasonMeta,
