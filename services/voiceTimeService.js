@@ -6,6 +6,8 @@
 //   loungeAccess: { userId: 'YYYY-MM' },                    // acesso Lounge VIP
 //   lastRewardMonth: 'YYYY-MM' }
 // Cargos mensais/permanentes + ranking. Puro e testável; Discord no index.js.
+const { getSaoPauloMonthKey } = require('../utils/calendar');
+
 const VOICE_RANKS = [
   { name: '🎙️ Viciado em Call', hours: 30 },
   { name: '🎙️ Frequente', hours: 15 },
@@ -15,8 +17,7 @@ const VOZ_DO_MES_ROLE = '👑 Voz do Mês';
 const TOP_MONTH_MIN_HOURS = 5;
 
 function monthKey(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  return getSaoPauloMonthKey(nowMs);
 }
 
 function isoWeekKey(nowMs = Date.now()) {
