@@ -7,6 +7,8 @@
     "start": "node index.js",
     "admin:start": "node admin/app.js",
     "site:start": "node publicSite.js",
+    "map:server": "node mapear-servidor.js",
+    "instalar": "node instalador-caps.js",
     "test": "node --test \"tests/*.test.js\""
   },
   "keywords": [

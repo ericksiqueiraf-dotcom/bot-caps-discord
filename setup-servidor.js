@@ -49,6 +49,10 @@ const VOICE_CHANNELS = PATTERN.voiceChannels.map((spec) =>
   spec.name === 'HUB' ? { ...spec, name: HUB_CHANNEL_NAME } : spec
 );
 const PIN_NOTICES = PATTERN.pinNotices;
+const CONFIG_PATH = path.join(__dirname, 'config.json');
+const INITIAL_CONFIG = (() => {
+  try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; }
+})();
 
 async function findOrCreateRole(guild, { name, color, reason, mentionable = false }) {
   const existing = guild.roles.cache.find((r) => r.name === name);
@@ -247,6 +251,15 @@ async function main() {
   const everyone = guild.roles.everyone;
   const get = (name) => roles[name];
 
+  // O cargo de capitao pode ter sido renomeado (ex.: 👑 Capitão CAPS no lugar
+  // de 👑 Capitão LCL). Resolve pelo config atual e cai para os nomes do padrao.
+  const configuredCaptainId = String(INITIAL_CONFIG.roles?.captainRoleId || '');
+  const captainRole = (configuredCaptainId && guild.roles.cache.get(configuredCaptainId))
+    || roles['👑 Capitão CAPS']
+    || roles['👑 Capitão LCL']
+    || null;
+  const captainId = captainRole?.id || null;
+
   // VIP: visivel p/ todos, acesso de membros (clube) + gestores (Admin/Moderador/Staff).
   // Admin e Moderador sao cargos proprios do servidor (fora do padrao de cargos do bot).
   const paidVipIds = VIP_ROLE_NAMES.map((name) => get(name)?.id).filter(Boolean);
@@ -432,7 +445,7 @@ async function main() {
       : [
           { id: everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
           { id: get('Jogador').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions], deny: spec.talk ? [] : [PermissionFlagsBits.SendMessages] },
-          { id: get('👑 Capitão LCL').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions] },
+          ...(captainId ? [{ id: captainId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions] }] : []),
           { id: get('🛠️ Staff').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions] }
         ];
     const channel = await ensureChannel({
@@ -465,11 +478,11 @@ async function main() {
       : spec.vip
       ? buildVipVoiceOverwrites({ everyoneId: everyone.id, memberIds: paidVipIds, managerIds: vipManagerIds })
       : spec.hidden
-      ? buildHiddenVoiceOverwrites({ everyoneId: everyone.id, jogId: get('Jogador')?.id, capId: get('👑 Capitão LCL')?.id, staffId: get('🛠️ Staff')?.id })
+      ? buildHiddenVoiceOverwrites({ everyoneId: everyone.id, jogId: get('Jogador')?.id, capId: captainId, staffId: get('🛠️ Staff')?.id })
       : [
       { id: everyone.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.Connect] },
       { id: get('Jogador').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak] },
-      { id: get('👑 Capitão LCL').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.MoveMembers] },
+      ...(captainId ? [{ id: captainId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.MoveMembers] }] : []),
       { id: get('🛠️ Staff').id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.MuteMembers] }
     ];
     const channel = await ensureChannel({
@@ -499,10 +512,10 @@ async function main() {
     const backupPath = path.join(__dirname, `config.json.bak-${Date.now()}`);
     fs.copyFileSync(configPath, backupPath);
     console.log(`💾 Backup do config atual: ${path.basename(backupPath)}`);
-    config.roles = { ...config.roles, registeredPlayerRoleId: roles.Jogador.id, visitanteRoleId: roles.Visitante?.id || config.roles?.visitanteRoleId || '', captainRoleId: roles['👑 Capitão LCL'].id };
+    config.roles = { ...config.roles, registeredPlayerRoleId: roles.Jogador.id, visitanteRoleId: roles.Visitante?.id || config.roles?.visitanteRoleId || '', captainRoleId: captainId || config.roles?.captainRoleId || '' };
     config.voiceChannels = { ...config.voiceChannels, ...voiceIds };
     config.textChannels = { ...config.textChannels, ...textIds };
-    const creatorIds = [roles['👑 Capitão LCL']?.id, roles['🛠️ Staff']?.id, roles['👑 Lendário']?.id].filter(Boolean);
+    const creatorIds = [captainId, roles['👑 Capitão CAPS']?.id, roles['👑 Capitão LCL']?.id, roles['🛠️ Staff']?.id, roles['👑 Lendário']?.id].filter(Boolean);
     config.tempVoice = {
       userLimit: Number(config.tempVoice?.userLimit || 10),
       deleteDelaySeconds: Number(config.tempVoice?.deleteDelaySeconds || 60),
@@ -515,7 +528,7 @@ async function main() {
   }
 
   console.log('\n✅ Setup concluído! Próximos passos:');
-  console.log('   1. Confira os cargos: dê "🛠️ Staff" e "👑 Capitão LCL" para quem é da equipe.');
+  console.log(`   1. Confira os cargos: dê "🛠️ Staff" e "${captainRole?.name || '👑 Capitão CAPS'}" para quem é da equipe.`);
   console.log('   2. Confira o padrão: categoria FILA com 🎮・lobby-* + ⏳・sala-de-espera-* + ➕・criar-sala; textos na ARENA.');
   console.log('   3. Reinicie o bot (pm2 restart caps-bot-teste --update-env).');
   console.log('   4. Teste: !cadastrar Nick#TAG → !aceito (ou botao) → !entrar (no lobby) → !votar 1.');

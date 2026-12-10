@@ -82,6 +82,19 @@ npm start               # (PM2: pm2 start index.js --name caps-bot)
 | `ADMIN_PORT` | Porta do painel admin (default: `3030`) |
 | `MP_ACCESS_TOKEN` / `MP_WEBHOOK_SECRET` | Mercado Pago (clube VIP) |
 
+### Instalar em outro Discord / versionar o layout
+
+O layout oficial fica em `server-pattern.json` e é aplicado pelo **Instalador CAPS ARENA**. Para mapear o servidor real e atualizar o padrão (canais de texto/voz, cargos e permissões):
+
+```bash
+npm run map:server -- --pattern   # atualiza server-pattern.json + backup completo
+npm run instalar                  # menu: Discord novo, backup ou manutenção
+```
+
+No menu, escolha **Instalar em Discord novo** e informe o `GUILD_ID`. O instalador cria cargos, categorias, canais (incluindo `🎮・fila`) e permissões de forma idempotente.
+
+Detalhes em [`docs/MAPA_DO_SERVIDOR.md`](docs/MAPA_DO_SERVIDOR.md).
+
 ## Repositório
 
 ```
