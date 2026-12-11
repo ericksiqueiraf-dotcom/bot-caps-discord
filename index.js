@@ -139,6 +139,9 @@ function buildSlashCommands() {
       .addUserOption((option) => option.setName('jogador').setDescription('Jogador').setRequired(true))
       .addIntegerOption((option) => option.setName('valor').setDescription('Ex: -50').setRequired(true).setMinValue(-500).setMaxValue(500))
       .addStringOption((option) => option.setName('motivo').setDescription('Motivo').setRequired(false)),
+    new SlashCommandBuilder().setName('caiu').setDescription('Devolve os pontos do time derrotado por AFK/queda (staff).')
+      .addUserOption((option) => option.setName('jogador').setDescription('Quem caiu/AFK/ausente').setRequired(true))
+      .addStringOption((option) => option.setName('sala').setDescription('Letra da sala, ex.: A (opcional)').setRequired(false)),
     new SlashCommandBuilder().setName('corrigirvitoria').setDescription('Corrige o vencedor da última partida (staff).')
       .addIntegerOption((option) => option.setName('equipe').setDescription('Equipe vencedora correta').setRequired(true)
         .addChoices(
@@ -1463,6 +1466,16 @@ client.on('interactionCreate', async (interaction) => {
         const pdlValor = interaction.options.getInteger('valor');
         const pdlMotivo = interaction.options.getString('motivo');
         await handlers.handlePdlCommand(context, [String(pdlValor), ...(pdlMotivo ? [pdlMotivo] : [])], pdlUser || null);
+        break;
+      }
+      case 'caiu': {
+        const caiuUser = interaction.options.getUser('jogador');
+        const caiuSala = interaction.options.getString('sala');
+        const caiuContext = createInteractionContext(interaction, {
+          content: '!caiu',
+          targetUser: caiuUser || null
+        });
+        await handlers.handleAfkRefundCommand(caiuContext, caiuSala ? [caiuSala] : []);
         break;
       }
       case 'corrigirvitoria': {
