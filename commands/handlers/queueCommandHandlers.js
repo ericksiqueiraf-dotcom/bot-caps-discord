@@ -33,6 +33,22 @@ async function handleEnterCommandFlow({
     return;
   }
 
+  // Confirma o comando antes das leituras do Atlas e da fila global.
+  let progressMessage = await replyToMessage(message, '⏳ Recebi seu `!entrar`; estou verificando cadastro e fila.');
+  const respond = async (payload) => {
+    if (progressMessage && typeof progressMessage.edit === 'function') {
+      try {
+        progressMessage = await progressMessage.edit(payload);
+        return progressMessage;
+      } catch {
+        // Se a resposta original não puder ser editada, envia uma nova.
+      }
+    }
+    progressMessage = await replyToMessage(message, payload);
+    return progressMessage;
+  };
+  message._enterProgressMessage = progressMessage;
+
   const result = await enterQueue({
     guild: message.guild,
     guildId: message.guild.id,
@@ -47,13 +63,12 @@ async function handleEnterCommandFlow({
   });
 
   if (result.status === 'tierS_denied') {
-    await replyToMessage(message, '⛔ Lobby TIER S exige elo **Esmeralda IV ou superior** (ou cargo Esmeralda+). Use o `Lobby Classic` normal.');
+    await respond('⛔ Lobby TIER S exige elo **Esmeralda IV ou superior** (ou cargo Esmeralda+). Use o `Lobby Classic` normal.');
     return;
   }
 
   if (result.status === 'missing_registration') {
-    await replyToMessage(
-      message,
+    await respond(
       '❌ Voce ainda nao tem cadastro!\n' +
       'Use `!cadastrar SeuNick#TAG` uma vez para vincular sua conta — depois e so dar `!entrar` 😊'
     );
@@ -61,7 +76,7 @@ async function handleEnterCommandFlow({
   }
 
   if (result.status === 'already_in_queue') {
-    await replyToMessage(message, `Voce ja esta na sala ${result.lobby.letter}.`);
+    await respond(`Voce ja esta na sala ${result.lobby.letter}.`);
     return;
   }
 
@@ -69,8 +84,7 @@ async function handleEnterCommandFlow({
     const positionMessage = result.position
       ? `Voce esta na posicao **${result.position}** da fila de espera.`
       : 'Ha jogadores aguardando antes de voce.';
-    await replyToMessage(
-      message,
+    await respond(
       `${positionMessage} Aguarde os jogadores anteriores entrarem na proxima sala.`
     );
     return;
@@ -82,19 +96,19 @@ async function handleEnterCommandFlow({
     const mm = Math.floor(secs / 60);
     const ss = String(secs % 60).padStart(2, '0');
     const when = secs >= 60 ? `${mm}m${ss}s` : `${secs}s`;
-    await replyToMessage(
-      message,
+    await respond(
       `⏳ Aguarde a **!roleta da sala ${letters}** (${when} restantes). O \`!entrar\` libera após o sorteio — staff: use \`!roleta N ${letters.split(', ')[0] || 'A'}\`.`
     );
     return;
   }
 
   if (result.status === 'duplicate_nickname') {
-    await replyToMessage(message, 'Ja existe um jogador com esse nick na fila.');
+    await respond('Ja existe um jogador com esse nick na fila.');
     return;
   }
 
   const { lobby } = result;
+  await respond(`✅ Você entrou na sala **${lobby.letter}** (${lobby.players.length}/${lobby.requiredPlayers}).`);
   const waitingChannel = await message.guild.channels.fetch(lobby.waitingChannelId).catch(() => null);
   if (waitingChannel && message.member.voice.channel) {
     await message.member.voice.setChannel(waitingChannel).catch(() => null);

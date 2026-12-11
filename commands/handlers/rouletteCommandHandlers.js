@@ -125,6 +125,19 @@ function getOptOutIds(guildId, letter, matchId) {
   return [...entry.ids];
 }
 
+function getVoiceConnectedUserIds(guild) {
+  const ids = new Set();
+  for (const [id, state] of guild?.voiceStates?.cache || []) {
+    if (state?.channelId) ids.add(String(id));
+  }
+  if (ids.size === 0) {
+    for (const channel of guild?.channels?.cache?.values?.() || []) {
+      for (const member of channel?.members?.values?.() || []) ids.add(String(member.id));
+    }
+  }
+  return ids;
+}
+
 function addOptOut(guildId, letter, matchId, discordId) {
   const key = getOptOutKey(guildId, letter);
   let entry = rouletteOptOuts.get(key);
@@ -141,7 +154,7 @@ function clearOptOuts(guildId, letter) {
   rouletteOptOuts.delete(getOptOutKey(guildId, letter));
 }
 
-async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }) {
+async function executeRouletteDraw({ guild, origin, pool, count, winners, offlineCount = 0, deps }) {
   const {
     withQueueOperationLock,
     loadQueue,
@@ -162,11 +175,6 @@ async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }
   const format = origin.format || '5x5';
   const originTier = origin.tier || null;
 
-  // INFERNAL nunca cai: filtra antes do sorteio (override staff inclui com flag)
-  const sortable = pool.filter((p) => p.allowInfernal || !p.isInfernal);
-  const drawN = Math.min(Number(count || 0), sortable.length);
-  const { leaving, staying } = drawRoulette(sortable, drawN);
-
   return withQueueOperationLock(`${guild.id}:global:queue`, async () => {
     // Guarda anti-duplo DENTRO do lock (2 comandos juntos não sorteiam 2x)
     const freshMeta = await deps.loadSystemMeta();
@@ -174,9 +182,19 @@ async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }
       throw new Error(`A sala **${origin.letter || '?'}** já foi roletada.`);
     }
 
+    const connectedIds = getVoiceConnectedUserIds(guild);
+    const presentPool = pool.filter((p) => connectedIds.has(String(p.discordId)));
+    // INFERNAL nunca cai: filtra antes do sorteio (override staff inclui com flag)
+    const sortable = presentPool.filter((p) => p.allowInfernal || !p.isInfernal);
+    if (sortable.length === 0) throw new Error('Nenhum perdedor elegível está conectado a um canal de voz agora.');
+    const unavailableCount = Math.max(0, Number(offlineCount) || 0) + (pool.length - presentPool.length);
+    const drawN = Math.min(Number(count || 0), sortable.length);
+    const { leaving, staying } = drawRoulette(sortable, drawN);
+    const presentWinners = (winners || []).filter((p) => connectedIds.has(String(p.discordId)));
+
     const queueData = await loadQueue();
     const currentMatchData = await deps.loadCurrentMatch();
-    const playerStats = await loadPlayerStats();
+    const playerStats = deps.playerStats || await loadPlayerStats();
 
     // Lobby destino: mesmo modo/formato/tier onde jogaram
     const wantTier = originTier === 'S' ? 'S' : 'normal';
@@ -212,12 +230,12 @@ async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }
     };
 
     // Winners movem juntos + staying (não-sorteados)
-    for (const w of winners) await addUnique(w.discordId, w.nickname);
+    for (const w of presentWinners) await addUnique(w.discordId, w.nickname);
     for (const s of staying) await addUnique(s.discordId, s.nickname);
 
     await saveQueue(queueData);
 
-    const toMove = [...winners, ...staying].filter((p) => p?.discordId);
+    const toMove = [...presentWinners, ...staying].filter((p) => p?.discordId);
     await movePlayersToVoiceChannel(guild, toMove, lobby.waitingChannelId);
     await updateQueueDashboard(guild).catch(() => null);
 
@@ -228,7 +246,8 @@ async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }
       letter: origin.letter,
       leaving,
       staying,
-      winners,
+      winners: presentWinners,
+      unavailableCount,
       vacancies,
       destinationLabel: destLabel
     }).catch(() => null);
@@ -244,12 +263,12 @@ async function executeRouletteDraw({ guild, origin, pool, count, winners, deps }
     });
     await deps.saveSystemMeta({ ...freshMeta, roletaHistory: history.slice(0, 5) });
 
-    return { leaving, staying, lobby, vacancies };
+    return { leaving, staying, lobby, vacancies, unavailableCount };
   });
 }
 
 async function handleRouletteCommandFlow({ message, args, deps }) {
-  const { loadSystemMeta, replyToMessage, hasInfernalRouletteProtection } = deps;
+  const { loadSystemMeta, replyToMessage, hasInfernalRouletteProtection, loadPlayerStats } = deps;
 
   const { count, letter } = parseRouletteArgs(args);
   const staff = hasStaffPower(message.member);
@@ -288,13 +307,23 @@ async function handleRouletteCommandFlow({ message, args, deps }) {
     return;
   }
 
-  // Pool = TODOS os perdedores (menos INFERNAL e menos quem deu !roletasair).
+  // Pool = perdedores conectados em voz (menos INFERNAL e quem deu !roletasair).
   // Sem confirmações: 1 comando sorteia na hora.
   const allowInfernal = staff && args.some((a) => String(a).toLowerCase() === '--com-infernal');
   const optOutIds = getOptOutIds(message.guild.id, origin.letter || targetLetter, origin.matchId);
+  const connectedIds = getVoiceConnectedUserIds(message.guild);
+  const rouletteLosers = applyOptOuts(losers, optOutIds);
+  const availableLosers = rouletteLosers
+    .filter((loser) => connectedIds.has(String(loser.discordId)));
+  const offlineCount = rouletteLosers.length - availableLosers.length;
+  if (availableLosers.length === 0) {
+    await replyToMessage(message, `Ninguém elegível da sala **${origin.letter}** está conectado a um canal de voz agora.`);
+    return;
+  }
+  const playerStats = await loadPlayerStats();
   const pool = [];
-  for (const loser of applyOptOuts(losers, optOutIds)) {
-    const infernal = await hasInfernalRouletteProtection(message.guild, loser.discordId).catch(() => false);
+  for (const loser of availableLosers) {
+    const infernal = await hasInfernalRouletteProtection(message.guild, loser.discordId, playerStats).catch(() => false);
     if (infernal && !allowInfernal) continue;
     pool.push({ discordId: loser.discordId, nickname: loser.nickname, isInfernal: Boolean(infernal), allowInfernal: Boolean(allowInfernal) });
   }
@@ -304,11 +333,21 @@ async function handleRouletteCommandFlow({ message, args, deps }) {
   }
 
   try {
-    const result = await executeRouletteDraw({ guild: message.guild, origin, pool, count, winners: applyOptOuts(winners, optOutIds), deps });
+    const presentWinners = applyOptOuts(winners, optOutIds)
+      .filter((winner) => connectedIds.has(String(winner.discordId)));
+    const result = await executeRouletteDraw({
+      guild: message.guild,
+      origin,
+      pool,
+      count,
+      winners: presentWinners,
+      offlineCount,
+      deps: { ...deps, playerStats }
+    });
     clearOptOuts(message.guild.id, origin.letter || targetLetter);
     await replyToMessage(
       message,
-      `🎯 Roleta **${origin.letter}** sorteada! ❌ Saem: ${result.leaving.map((p) => `<@${p.discordId}>`).join(' ') || '—'} • ✅ Ficam: ${result.staying.map((p) => `<@${p.discordId}>`).join(' ') || '—'} • Vagas: **${result.vacancies}** (\`!espera\`)`
+      `🎯 Roleta **${origin.letter}** sorteada! ❌ Saem: ${result.leaving.map((p) => `<@${p.discordId}>`).join(' ') || '—'} • ✅ Ficam: ${result.staying.map((p) => `<@${p.discordId}>`).join(' ') || '—'} • 🔊 Sem voz ignorados: **${result.unavailableCount}** • Vagas: **${result.vacancies}** (\`!espera\`)`
     );
   } catch (err) {
     await replyToMessage(message, `❌ ${err.message}`);

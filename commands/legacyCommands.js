@@ -51,6 +51,7 @@ const {
   savePlayerStats, loadCurrentMatch, saveCurrentMatch, 
   loadSeasonMeta, saveSeasonMeta, loadSeasonHistory, 
   saveSeasonHistory, loadSystemMeta, saveSystemMeta,
+  loadVictoryCorrectionMeta, loadVictoryEffectsMeta, saveVictoryEffectsMeta, loadVictorySystemMeta,
   loadContentTemplates, loadVipSubscriptions,
   loadRiotTournamentMatches, saveRiotTournamentMatches,
   withQueueOperationLock 
@@ -170,7 +171,7 @@ function createEnterQueueDeps() {
     loadPlayerStats,
     loadQueue,
     loadCurrentMatch,
-    loadSystemMeta,
+    loadSystemMeta: loadVictorySystemMeta,
     saveQueue,
     savePlayerStats,
     withQueueOperationLock,
@@ -241,6 +242,7 @@ function createRegisterVictoryDeps() {
     loadCurrentMatch,
     loadPlayerStats,
     savePlayerStats,
+    saveVictoryEffectsMeta,
     saveCurrentMatch,
     getStoredPlayerStats,
     getModeStats,
@@ -254,12 +256,12 @@ function createRegisterVictoryDeps() {
     calculateTeamMmr,
     calculateTeamPdlDelta,
     getPdlMultiplier: () => require('../services/eventoService').getPdlMultiplier(),
-    onVictoryPdlApplied: async ({ winners, match, winningTeam }) => {
+    onVictoryPdlApplied: async ({ winners, match, winningTeam, playerStats: sharedPlayerStats }) => {
       try {
         const evento = require('../services/eventoService');
         const missoes = require('../services/missoesService');
         const duelo = require('../services/dueloService');
-        const systemMeta = await loadSystemMeta();
+        const systemMeta = await loadVictoryEffectsMeta();
         if (evento.isSextaRankedWindow()) {
           evento.accumulateSextaGains(systemMeta, winners);
         }
@@ -267,7 +269,7 @@ function createRegisterVictoryDeps() {
         const teamTwoIds = (match.teamTwo || []).map((p) => p.discordId);
         const allPlayers = [...(match.teamOne || []), ...(match.teamTwo || [])];
         const byId = new Map(allPlayers.map((p) => [String(p.discordId), p]));
-        const playerStats = await loadPlayerStats();
+        const playerStats = sharedPlayerStats || await loadPlayerStats();
         const bucketKey = getStatsBucketKey(match.mode, match.format);
         const credit = (discordId, valor) => {
           const ref = byId.get(String(discordId)) || { discordId };
@@ -298,8 +300,8 @@ function createRegisterVictoryDeps() {
           const w = (winners || []).find((x) => String(x.discordId) === String(s.winnerId));
           if (w) w.duelBonus = Number(w.duelBonus || 0) + s.pontos;
         }
-        await savePlayerStats(playerStats);
-        await saveSystemMeta(systemMeta);
+        // registerVictory saves stats, then persists these metadata fields once.
+        return { systemMeta };
       } catch { /* nao quebra o registro da vitoria */ }
     }
   };
@@ -501,8 +503,15 @@ async function handleEnterCommand(message, args) {
     });
   } catch (error) {
     console.error('[ERRO] !entrar:', error);
-    await replyToMessage(message, `Erro ao entrar na fila: ${error.message}`);
+    if (message._enterProgressMessage && typeof message._enterProgressMessage.edit === 'function') {
+      await message._enterProgressMessage.edit(`❌ Erro ao entrar na fila: ${error.message}`).catch(() =>
+        replyToMessage(message, `Erro ao entrar na fila: ${error.message}`)
+      );
+    } else {
+      await replyToMessage(message, `Erro ao entrar na fila: ${error.message}`);
+    }
   } finally {
+    delete message._enterProgressMessage;
     if (message.deletable) await message.delete().catch(() => null);
   }
 }
@@ -2992,6 +3001,8 @@ async function handleVictoryCommand(message, args) {
         findActiveMatchBySelector,
         getActiveMatchEntry,
         loadSystemMeta,
+        loadVictoryCorrectionMeta,
+        loadVictorySystemMeta,
         getRecentVictoryForGuild,
         formatQueueMode,
         replyToMessage,
@@ -3023,7 +3034,13 @@ async function handleVictoryCommand(message, args) {
     });
   } catch (error) {
     console.error('[ERRO] !vitoria:', error);
-    await replyToMessage(message, `❌ Erro ao processar resultado: \`${error.message}\`.`);
+    const errorMessage = `❌ Erro ao processar resultado: \`${error.message}\`.`;
+    if (typeof message._victoryProgressMessage?.edit === 'function') {
+      await message._victoryProgressMessage.edit(errorMessage).catch(() => replyToMessage(message, errorMessage));
+      delete message._victoryProgressMessage;
+    } else {
+      await replyToMessage(message, errorMessage);
+    }
   } finally {
     if (message.deletable) await message.delete().catch(() => null);
   }

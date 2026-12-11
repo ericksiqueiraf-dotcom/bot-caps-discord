@@ -37,6 +37,9 @@ const KNOWN_EXPORT_GAPS = {
   'services/contentTextService.js': { caps: [], lcl: [] },
   'services/dataService.js': {
     caps: [
+      'warmDataCache',
+      'loadVictoryCorrectionMeta', 'loadVictoryEffectsMeta', 'loadVictorySystemMeta',
+      'saveVictoryEffectsMeta',
       'loadVipSubscriptions', 'saveVipSubscriptions',
       'loadRiotTournamentCallbacks', 'loadRiotTournamentMatches',
       'saveRiotTournamentCallbacks', 'saveRiotTournamentMatches'

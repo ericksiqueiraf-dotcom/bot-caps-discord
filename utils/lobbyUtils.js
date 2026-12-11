@@ -1375,7 +1375,7 @@ async function postInfernalAnnouncement(guild, awarded = []) {
   );
 }
 
-async function postRouletteAnnouncement(guild, { letter, leaving = [], staying = [], winners = [], vacancies = 0, destinationLabel = '' } = {}) {
+async function postRouletteAnnouncement(guild, { letter, leaving = [], staying = [], winners = [], unavailableCount = 0, vacancies = 0, destinationLabel = '' } = {}) {
   const channelId = getRouletteAnnounceChannelId();
   if (!guild || !channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(() => null);
@@ -1389,6 +1389,7 @@ async function postRouletteAnnouncement(guild, { letter, leaving = [], staying =
       { name: `❌ Saem (${leaving.length})`, value: fmt(leaving).slice(0, 1024) },
       { name: `✅ Ficam (${staying.length})`, value: fmt(staying).slice(0, 1024) },
       { name: `🏆 Winners movidos (${winners.length})`, value: fmt(winners).slice(0, 1024) },
+      ...(unavailableCount > 0 ? [{ name: '🔊 Fora de voz (ignorados)', value: String(unavailableCount) }] : []),
       { name: '⏳ Vagas abertas', value: `\`${vacancies}\` — use \`!espera\`` }
     )
     .setFooter({ text: `${FOOTER_PREFIX} • Roleta` })

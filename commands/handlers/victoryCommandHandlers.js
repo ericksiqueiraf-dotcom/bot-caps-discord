@@ -36,7 +36,8 @@ async function handleVictoryCommandFlow({
     loadCurrentMatch,
     findActiveMatchBySelector,
     getActiveMatchEntry,
-    loadSystemMeta,
+    loadVictoryCorrectionMeta,
+    loadVictorySystemMeta,
     getRecentVictoryForGuild,
     formatQueueMode,
     replyToMessage,
@@ -89,7 +90,7 @@ async function handleVictoryCommandFlow({
     ? findActiveMatchBySelector(currentMatchData, selectorArgs)
     : getActiveMatchEntry(currentMatchData, message.member.voice?.channelId);
   if (!matchEntry) {
-    const systemMeta = await loadSystemMeta();
+    const systemMeta = await loadVictorySystemMeta();
     const recentVictory = getRecentVictoryForGuild(systemMeta, message.guild.id);
 
     if (recentVictory && recentVictory.winnerTeam === winningTeam) {
@@ -109,6 +110,8 @@ async function handleVictoryCommandFlow({
 
   const [matchId, entry] = matchEntry;
   const match = entry.match;
+  const progressMessage = await replyToMessage(message, '⏳ Vitória recebida. Estou atualizando o PDL e finalizando a partida.');
+  message._victoryProgressMessage = progressMessage;
   const correctionMatch = cloneJson(match);
   const correctionPalpites = cloneJson(entry.palpites || {});
   const correctionPlayerIds = [...new Set([
@@ -116,9 +119,7 @@ async function handleVictoryCommandFlow({
     ...(match.teamTwo || []).map((player) => String(player.discordId)),
     ...Object.keys(entry.palpites || {}).map(String)
   ])];
-  const correctionStatsBefore = await loadPlayerStats();
-  const correctionSystemMetaBefore = await loadSystemMeta();
-  const correctionSnapshotBeforePlayers = capturePlayerRecords(correctionStatsBefore, correctionPlayerIds);
+  const correctionSystemMetaBefore = await loadVictoryCorrectionMeta();
   const correctionSnapshotBeforeMeta = captureCorrectionMeta(correctionSystemMetaBefore);
   console.log(`[VITORIA] Sala ${match.letter} (${match.mode} ${match.format}) | equipe ${winningTeam} | comando: ${args.join(' ')}`);
   const victoryResult = await registerVictory({
@@ -126,11 +127,58 @@ async function handleVictoryCommandFlow({
     matchId,
     match,
     winningTeam,
+    correctionPlayerIds,
     deps: createRegisterVictoryDeps()
   });
   match.winners = victoryResult.winners;
   match.losers = victoryResult.losers;
 
+  const { winners, losers } = match;
+  const finishedAt = new Date().toISOString();
+  const finishedTeams = {
+    teamOne: (match.teamOne || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname })),
+    teamTwo: (match.teamTwo || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname }))
+  };
+  const systemMeta = await loadVictorySystemMeta();
+  const finishedEntry = {
+    guildId: message.guild.id,
+    matchId,
+    winnerTeam: winningTeam,
+    mode: match.mode,
+    format: match.format,
+    letter: match.letter || null,
+    startedAt: match.createdAt || '',
+    finishedAt,
+    ...finishedTeams,
+    ...(message._isVictoryCorrection ? {
+      correctedFromTeam: String(message._isVictoryCorrection.fromTeam || ''),
+      correctionSnapshot: null
+    } : {})
+  };
+  const olderVictories = (Array.isArray(systemMeta.recentVictories) ? systemMeta.recentVictories : [])
+    .filter(Boolean)
+    .map(({ correctionSnapshot, ...summary }) => summary);
+  const recentVictories = [finishedEntry, ...olderVictories].slice(0, 5);
+  const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
+    .filter((h) => h && h.matchId !== matchId);
+  const systemMetaAfterVictory = { ...systemMeta, roletaHistory };
+  if (!message._isVictoryCorrection) {
+    finishedEntry.correctionSnapshot = {
+      expiresAt: new Date(finishedAt).getTime() + 5 * 60 * 1000,
+      match: correctionMatch,
+      palpites: correctionPalpites,
+      playerIds: correctionPlayerIds,
+      beforePlayers: victoryResult.playerRecordsBefore || [],
+      afterPlayers: capturePlayerRecords(victoryResult.playerStats || await loadPlayerStats(), correctionPlayerIds),
+      beforeSystemMeta: correctionSnapshotBeforeMeta,
+      afterSystemMeta: captureCorrectionMeta(systemMetaAfterVictory)
+    };
+  }
+  await saveSystemMeta({
+    ...systemMetaAfterVictory,
+    recentVictory: finishedEntry,
+    recentVictories
+  });
   // Fecha o painel de votação de resultado (desativa os botões Time 1/2).
   // Nunca quebra o !vitoria.
   if (typeof closeResultVotePanel === 'function' && votePanelSaveDeps) {
@@ -138,8 +186,6 @@ async function handleVictoryCommandFlow({
       console.error('[VOTEPANEL] Falha ao fechar painel:', err.message)
     );
   }
-
-  const { winners, losers } = match;
 
   // INFERNAL: cargo automatico para 5+ vitorias seguidas (5 = 3 dias; 10 = 5 dias; derrota nao tira na hora)
   // + anuncio dos recem-premiados no canal de destaques. Nunca quebra o !vitoria.
@@ -176,9 +222,15 @@ async function handleVictoryCommandFlow({
     match.waitingChannelId
   ]);
 
-  await replyToMessage(message, message._isVictoryCorrection
+  const successMessage = message._isVictoryCorrection
     ? `✅ Resultado corrigido${message._isVictoryCorrection.forced ? ' (forçado)' : ''}: a Equipe ${winningTeam} venceu. Estatísticas e placares foram recalculados.`
-    : `Vitoria registrada para a Equipe ${winningTeam}!`);
+    : `Vitoria registrada para a Equipe ${winningTeam}!`;
+  if (typeof progressMessage?.edit === 'function') {
+    await progressMessage.edit(successMessage).catch(() => replyToMessage(message, successMessage));
+  } else {
+    await replyToMessage(message, successMessage);
+  }
+  delete message._victoryProgressMessage;
   const extras = [];
   for (const w of victoryResult.winners || []) {
     if (Number(w.firstWinBonus) > 0) extras.push(`🌅 <@${w.discordId}>: primeira vitória do dia (+${w.firstWinBonus} PDL)!`);
@@ -194,56 +246,6 @@ async function handleVictoryCommandFlow({
   }
   if (extras.length > 0) await replyToMessage(message, extras.join('\n'));
   await updateQueueDashboard(message.guild);
-
-  const finishedAt = new Date().toISOString();
-  const finishedTeams = {
-    teamOne: (match.teamOne || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname })),
-    teamTwo: (match.teamTwo || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname }))
-  };
-  const systemMeta = await loadSystemMeta();
-  const finishedEntry = {
-    guildId: message.guild.id,
-    matchId,
-    winnerTeam: winningTeam,
-    mode: match.mode,
-    format: match.format,
-    letter: match.letter || null,
-    startedAt: match.createdAt || '',
-    finishedAt,
-    ...finishedTeams,
-    ...(message._isVictoryCorrection ? {
-      correctedFromTeam: String(message._isVictoryCorrection.fromTeam || ''),
-      correctionSnapshot: null
-    } : {})
-  };
-  // Historico curto das ultimas partidas finalizadas (p/ site e !rematch <letra>).
-  // matchId identifica a sala/lobby e se repete em partidas futuras; não deduplicar por ele.
-  // Cada finalização é um evento distinto e deve permanecer no histórico.
-  const recentVictories = [finishedEntry, ...(Array.isArray(systemMeta.recentVictories) ? systemMeta.recentVictories : [])].slice(0, 5);
-  // O matchId e o ID do lobby (ex: classic-5x5-a) e se repete a cada jogo da mesma sala.
-  // Sem limpar aqui, a roleta do jogo anterior bloquearia para sempre ("ja foi roletada").
-  // Nova partida finalizada = roleta liberada de novo p/ esse matchId.
-  const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
-    .filter((h) => h && h.matchId !== matchId);
-  const systemMetaAfterVictory = { ...systemMeta, roletaHistory };
-  if (!message._isVictoryCorrection) {
-    const correctionStatsAfter = await loadPlayerStats();
-    finishedEntry.correctionSnapshot = {
-      expiresAt: new Date(finishedAt).getTime() + 5 * 60 * 1000,
-      match: correctionMatch,
-      palpites: correctionPalpites,
-      playerIds: correctionPlayerIds,
-      beforePlayers: correctionSnapshotBeforePlayers,
-      afterPlayers: capturePlayerRecords(correctionStatsAfter, correctionPlayerIds),
-      beforeSystemMeta: correctionSnapshotBeforeMeta,
-      afterSystemMeta: captureCorrectionMeta(systemMetaAfterVictory)
-    };
-  }
-  await saveSystemMeta({
-    ...systemMetaAfterVictory,
-    recentVictory: finishedEntry,
-    recentVictories
-  });
 
   await postMatchHistoryLog(message.guild, {
     winningTeam,
@@ -307,7 +309,7 @@ async function handleVictoryCommandFlow({
     teamTwoAvgDelta: winningTeam === '1' ? teamTwoAvgDelta : teamOneAvgDelta
   };
 
-  const freshStats = await loadPlayerStats();
+  const freshStats = victoryResult.playerStats || await loadPlayerStats();
   await Promise.all([
     postPlayerLogs(message.guild, matchResult, freshStats),
     postMatchSummaryToSeasonLog(message.guild, matchResult),

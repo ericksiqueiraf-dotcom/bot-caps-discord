@@ -49,6 +49,7 @@ const CLUBE_EMAIL_FIELD_ID = 'clube_email';
 
 const {
   ensureDataFiles,
+  warmDataCache,
   withQueueOperationLock,
   loadQueue,
   saveQueue,
@@ -498,6 +499,10 @@ const handlers = require('./commands/legacyCommands');
 client.once('ready', async () => {
   await ensureDataFiles();
   console.log(`Bot conectado como ${client.user.tag} | ${BOT_VERSION}`);
+  // Aquece o cache em background: não atrasa comandos nem o ready.
+  warmDataCache().catch((error) => {
+    console.warn(`[DB] Falha ao aquecer cache: ${error.message}`);
+  });
   scheduleExistingEmptyTempRooms(client);
   await registerSlashCommands();
   startDailyRankScheduler();

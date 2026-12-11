@@ -3,6 +3,7 @@ async function registerVictory({
   matchId,
   match,
   winningTeam,
+  correctionPlayerIds = [],
   deps
 }) {
   const {
@@ -11,6 +12,7 @@ async function registerVictory({
     loadCurrentMatch,
     loadPlayerStats,
     savePlayerStats,
+    saveVictoryEffectsMeta,
     saveCurrentMatch,
     getStoredPlayerStats,
     getModeStats,
@@ -47,6 +49,15 @@ async function registerVictory({
     }
 
     const statsData = await loadPlayerStats();
+    const correctionIdSet = new Set((correctionPlayerIds || []).map(String));
+    const correctionPlayersBefore = [];
+    if (correctionIdSet.size > 0) {
+      for (const [key, player] of Object.entries(statsData?.players || {})) {
+        if (correctionIdSet.has(String(player?.discordId || ''))) {
+          correctionPlayersBefore.push({ key, value: JSON.parse(JSON.stringify(player)) });
+        }
+      }
+    }
     const winners = [];
     const losers = [];
     const pdlMultiplier = typeof getPdlMultiplier === 'function' ? Number(getPdlMultiplier()) || 1 : 1;
@@ -186,12 +197,27 @@ async function registerVictory({
       if (acertou) payouts.push({ ...result, valor: 10 });
     }
 
+    let systemMeta = null;
+    if (typeof onVictoryPdlApplied === 'function') {
+      const applied = await onVictoryPdlApplied({
+        guildId,
+        matchId,
+        match,
+        winners,
+        winningTeam,
+        pdlMultiplier,
+        playerStats: statsData
+      }).catch(() => null);
+      systemMeta = applied?.systemMeta || null;
+    }
+
+    // Persist the match and the updated stats only after mission/duel bonuses
+    // have been applied to the same in-memory stats document.
     await savePlayerStats(statsData);
     delete currentMatchData.matches[matchId];
     await saveCurrentMatch(currentMatchData);
-
-    if (typeof onVictoryPdlApplied === 'function') {
-      await onVictoryPdlApplied({ guildId, matchId, match, winners, winningTeam, pdlMultiplier }).catch(() => null);
+    if (systemMeta && typeof saveVictoryEffectsMeta === 'function') {
+      await saveVictoryEffectsMeta(systemMeta).catch(() => null);
     }
 
     return {
@@ -204,7 +230,10 @@ async function registerVictory({
       payouts,
       palpiteResultados,
       avgWinnerOppMmr,
-      avgLoserOppMmr
+      avgLoserOppMmr,
+      playerRecordsBefore: correctionPlayersBefore,
+      playerStats: statsData,
+      systemMeta
     };
   });
 }

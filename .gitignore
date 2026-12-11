@@ -11,3 +11,6 @@ backups/
 # Backups automaticos do banco local (espelho do Mongo)
 database/backup-*.json
 database/*.backup-*.json
+# Escritas pendentes de sincronizacao com o Atlas (gerado em runtime)
+database/.pending-sync.json
+database/*.tmp
