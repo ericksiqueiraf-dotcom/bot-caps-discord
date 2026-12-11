@@ -2040,30 +2040,34 @@ const RULES_SECTIONS = [
   },
   {
     name: '🎮 2. Como jogar',
-    value: 'Entre no canal de voz **Lobby Classic**, **Lobby TIER S** ou **Lobby ARAM** e digite `!entrar` (só vale dentro desses canais — na Sala de Espera não funciona, troque de canal primeiro). Com 10 jogadores a partida inicia sozinha. `!fila` mostra quem está na sala, `!sair` tira você dela.\n🎤 **Sem microfone/fone não joga:** o `!entrar` é recusado se você estiver mudo ou ensurdecido. Entre com o áudio ativo e desmute antes de jogar.\n⚖️ **AFK/ausente/caiu:** quem cai no meio da partida mantém a perda de pontos; os colegas do time derrotado têm os pontos devolvidos pela staff com `!caiu @jogador`.'
+    value: 'Entre no canal de voz **Lobby Classic**, **Lobby TIER S** ou **Lobby ARAM** e digite `!entrar` (só vale dentro desses canais — na Sala de Espera não funciona, troque de canal primeiro). Com 10 jogadores a partida inicia sozinha. `!fila` mostra quem está na sala, `!sair` tira você dela.\n⚠️ **Quitar no meio da partida = penalidade da staff**: só Admin aplica `!pdl` negativo (rage, quit, ofensa grave), além de possível suspensão da fila ou da temporada.'
   },
   {
-    name: '💎 3. Lobby TIER S (Esmeralda IV ou mais)',
+    name: '🎤 3. Microfone, AFK e quedas',
+    value: '**Sem microfone/fone não joga:** o `!entrar` é recusado se você estiver mudo ou ensurdecido. Entre no canal de voz com o áudio ativo e desmute antes de jogar.\n⚖️ **AFK/ausente/caiu no meio da partida:** quem caiu mantém a perda dos pontos; os colegas do **time derrotado** recebem os pontos custom de volta pela staff com `!caiu @jogador [sala]`. Vale só na última partida e uma vez.'
+  },
+  {
+    name: '💎 4. Lobby TIER S (Esmeralda IV ou mais)',
     value: 'Só entra com `!entrar` quem tem elo ou cargo **Esmeralda, Diamante, Mestre, Grão-Mestre ou Desafiante**. Quem é Tier S pode jogar nos dois lobbies; os demais, só no Classic. Staff sem o elo organiza, mas não joga no Tier S.'
   },
   {
-    name: '🏆 4. Pontos e rankings',
+    name: '🏆 5. Pontos e rankings',
     value: 'Todo mundo começa com **1000 pontos custom + elo**. Ganhar de time mais forte vale mais PDL; ganhar de time mais fraco vale menos. `!top10` e `!placar` = ranking geral, com todos os elos juntos (o antigo filtro TIER S foi unificado). Desempate por winrate. Na temporada oficial, precisa de **10 jogos** para aparecer no ranking.'
   },
   {
-    name: '🔥 5. Cargo INFERNAL (5 vitórias seguidas)',
+    name: '🔥 6. Cargo INFERNAL (5 vitórias seguidas)',
     value: 'Fez 5 wins seguidas? Ganha o cargo por **3 dias** (perder no caminho não tira). **10 seguidas = 5 dias** e cada 5 vitórias a mais soma **+5 dias**. Dá prioridade: entra direto na **posição 5 da `!espera`** e **não cai na roleta**. A proteção da roleta vale na **primeira derrota** da sequência; se perder de novo sem vencer, volta a ser roletável (o cargo e a prioridade da espera seguem valendo até o prazo). `!sync infernal` (admin) conserta casos travados.'
   },
   {
-    name: '⏳ 6. Espera e 🎯 roleta',
+    name: '⏳ 7. Espera e 🎯 roleta',
     value: '`!espera` guarda seu lugar para a próxima (🔥 = prioridade INFERNAL). `!esperatiers` = espera do **Lobby TIER S** (só Esmeralda+). Após a partida todos vão à **Sala de Espera**: um comando `!roleta N A` sorteia na hora quem sai (N = 1–5, letra da sala; só losers entram, 🔥 INFERNAL é imune). Não quer a próxima? `!roletasair A` (fora do sorteio e da subida). Resultado sai no canal **fila**; vagas restantes vão para a `!espera` / `!esperatiers`.'
   },
   {
-    name: '🗳️ 7. Fim de jogo e MVP',
+    name: '🗳️ 8. Fim de jogo e MVP',
     value: 'Durante a partida vote com `!votar 1` ou `!votar 2`. Depois, vote no **MVP** no canal de destaques (2 min; sem votos, o bot escolhe o maior PDL ganho). Staff registra com `!vitoria 1 A` e reabre com `!rematch A`.'
   },
   {
-    name: '📊 8. Temporada',
+    name: '📊 9. Temporada',
     value: 'Os pontos zeram a cada temporada (volta aos 1000 + elo) e os campeões ficam no histórico (`!temporadas`). Jogue sério desde o dia 1: cada vitória conta para o top 10.'
   }
 ];
