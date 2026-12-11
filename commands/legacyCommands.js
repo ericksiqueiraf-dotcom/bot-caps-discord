@@ -491,6 +491,7 @@ async function handleEnterCommand(message, args) {
         getNicknameArgs,
         isMemberInQueueVoiceChannel,
         isMemberInTierSVoiceChannel: require('../utils/lobbyUtils').isMemberInTierSVoiceChannel,
+        isMemberMicReady: require('../utils/lobbyUtils').isMemberMicReady,
         enterQueue,
         createEnterQueueDeps,
         replyToMessage,
@@ -3155,6 +3156,73 @@ async function handleCorrectVictoryCommand(message, args = []) {
   }
 }
 
+function parseAfkLetter(args = []) {
+  const letter = (args || []).find((arg) => /^[a-cA-C]$/.test(String(arg || '')));
+  return letter ? String(letter).toUpperCase() : '';
+}
+
+async function handleAfkRefundCommand(message, args = []) {
+  try {
+    if (!isStaffOnly(message.member)) {
+      return await replyToMessage(message, '❌ Apenas a Staff pode registrar jogador AFK/ausente/caído.');
+    }
+    const targetUser = message.mentions?.users?.first?.() || null;
+    if (!targetUser) {
+      return await replyToMessage(message, 'Use `!caiu @jogador [A|B|C]` (ex.: `!caiu @Fulano A`).');
+    }
+
+    const letter = parseAfkLetter((args || []).filter((arg) => !/^<@!?\d+>$/.test(String(arg || ''))));
+    const { refundAfkLosses } = require('../application/use-cases/refundAfkLosses');
+    const result = await refundAfkLosses({
+      guildId: message.guild.id,
+      targetDiscordId: targetUser.id,
+      letter,
+      byDiscordId: message.author.id,
+      deps: {
+        QUEUE_MODES,
+        withQueueOperationLock,
+        loadPlayerStats,
+        savePlayerStats,
+        loadSystemMeta,
+        saveSystemMeta,
+        getModeStats,
+        normalizePlayerModes,
+        getStatsBucketKey,
+        upsertPlayerStats,
+        shouldMirrorAramGroupedStats
+      }
+    });
+
+    const lines = result.refunded.map(
+      (entry) => `<@${entry.discordId}>: \`${entry.before}\` → \`${entry.after}\` (**+${entry.amount}** pontos custom)`
+    );
+    const keptLoss = Math.abs(Math.round(Number(result.record.keptLoss || 0)));
+    const embed = new EmbedBuilder()
+      .setColor(THEME.SUCCESS)
+      .setTitle('🔌 AFK/queda — pontos devolvidos ao time derrotado')
+      .setDescription(
+        `Sala **${result.recent.letter || '?'}** • partida \`${result.recent.matchId}\`\n` +
+        `Quem caiu: <@${result.record.playerId}> — **manteve a perda de ${keptLoss} ponto(s)**.\n\n` +
+        lines.join('\n')
+      )
+      .addFields({ name: 'Registrado por', value: `<@${message.author.id}>` })
+      .setFooter({ text: `${FOOTER_PREFIX} • AFK/queda` })
+      .setTimestamp();
+    await sendToMessageChannel(message, { embeds: [embed] });
+
+    const seasonLogId = config.textChannels?.seasonLogChannelId;
+    const seasonLog = seasonLogId ? await message.guild.channels.fetch(seasonLogId).catch(() => null) : null;
+    if (seasonLog?.isTextBased()) {
+      await seasonLog.send({ embeds: [embed] }).catch(() => null);
+    }
+  } catch (error) {
+    console.error('[ERRO] !caiu:', error);
+    await replyToMessage(message, `❌ ${error.message}`);
+  } finally {
+    if (message.deletable) await message.delete().catch(() => null);
+  }
+}
+
 async function handleSeasonHistoryCommand(message, args = []) {
   const history = await loadSeasonHistory();
   if (args.length === 0) {
@@ -3966,7 +4034,7 @@ module.exports = {
   handleTopStreakCommand, handleSeasonHistoryCommand, handlePlayerCardCommand, handleHelpCommand, handleLeaveCommand, handleRemoveCommand,
   handleResetCommand, handleCleanupRoomsCommand, handleSeasonResetCommand, handleOfficialSeasonStartCommand,
   handleUndoSeasonResetCommand, handleRestoreArchivedPeriodCommand, handleCancelStartCommand, handleStartCommand,
-  handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleCorrectVictoryCommand, handleOnboardingCommand, handleClearCommand,
+  handleSyncAllRolesCommand, handleSyncAllPlayersEloCommand, handleVictoryCommand, handleCorrectVictoryCommand, handleAfkRefundCommand, handleOnboardingCommand, handleClearCommand,
   parseVictoryCorrectionArgs,
   buildOnboardingGuideEmbed,
   handleRegisterCommand, handleNickUpdateCommand, handleNickSmurfCommand, handleSyncPlayerRankCommand, handleManualRankCommand, handleVoteCommand, pendingAutoStarts, triggerAutoStart,

@@ -523,6 +523,17 @@ function isMemberInTierSVoiceChannel(member) {
   return Boolean(member?.voice?.channel && isTierSVoiceChannel(member.voice.channel.id));
 }
 
+// Regra da personalizada: sem microfone/fone nao joga. O Discord nao expoe o
+// hardware, entao usamos o estado de voz: mudo/ensurdecido (self ou servidor)
+// indica que o jogador nao esta com o audio ativo.
+function isMemberMicReady(member) {
+  const voice = member?.voice;
+  if (!voice?.channel) return false;
+  if (voice.selfMute || voice.selfDeaf || voice.serverMute || voice.serverDeaf) return false;
+  if (voice.mute || voice.deaf || voice.suppress) return false;
+  return true;
+}
+
 function isStaffBypass(member) {
   if (!member) return false;
   try {
@@ -2029,7 +2040,7 @@ const RULES_SECTIONS = [
   },
   {
     name: '🎮 2. Como jogar',
-    value: 'Entre no canal de voz **Lobby Classic**, **Lobby TIER S** ou **Lobby ARAM** e digite `!entrar` (só vale dentro desses canais — na Sala de Espera não funciona, troque de canal primeiro). Com 10 jogadores a partida inicia sozinha. `!fila` mostra quem está na sala, `!sair` tira você dela.\n⚠️ **Quitar no meio da partida = penalidade da staff**: só Admin aplica `!pdl` negativo (rage, quit, ofensa grave), além de possível suspensão da fila ou da temporada.'
+    value: 'Entre no canal de voz **Lobby Classic**, **Lobby TIER S** ou **Lobby ARAM** e digite `!entrar` (só vale dentro desses canais — na Sala de Espera não funciona, troque de canal primeiro). Com 10 jogadores a partida inicia sozinha. `!fila` mostra quem está na sala, `!sair` tira você dela.\n🎤 **Sem microfone/fone não joga:** o `!entrar` é recusado se você estiver mudo ou ensurdecido. Entre com o áudio ativo e desmute antes de jogar.\n⚖️ **AFK/ausente/caiu:** quem cai no meio da partida mantém a perda de pontos; os colegas do time derrotado têm os pontos devolvidos pela staff com `!caiu @jogador`.'
   },
   {
     name: '💎 3. Lobby TIER S (Esmeralda IV ou mais)',
@@ -2060,7 +2071,7 @@ const RULES_SECTIONS = [
 const STAFF_SECTIONS = [
   {
     name: '⚔️ Partida — conduzir o jogo',
-    value: '`!start A` • Inicia a sala A manualmente (quando não iniciou sozinha).\n`!cancelarstart A` • Cancela a contagem de início (jogadores ficam na fila).\n`!vitoria 1 A` • Registra o time 1 como vencedor da sala A (pós-jogo). Na **SEXTA CAPS ARENA** (sex 08h–23h59) vale **PDL em dobro**.\n`!corrigirvitoria 2 A` ou `/corrigirvitoria` • Corrige o último resultado da sala A (5 min, uma vez). Use `forcar` para valer mesmo após o MVP votado.\n`!rematch A` • Volta os 10 da sala A para novo lobby, com times reequilibrados.\n🔥 **FDS LCL (automático):** sex 08h abre a fila LCL e liga o LCL BOT; dom 23h59 fecha, posta o ranking e desliga.'
+    value: '`!start A` • Inicia a sala A manualmente (quando não iniciou sozinha).\n`!cancelarstart A` • Cancela a contagem de início (jogadores ficam na fila).\n`!vitoria 1 A` • Registra o time 1 como vencedor da sala A (pós-jogo). Na **SEXTA CAPS ARENA** (sex 08h–23h59) vale **PDL em dobro**.\n`!caiu @jogador [A]` (ou `!afk`/`!ausente`) • Devolve os pontos custom dos colegas do time derrotado; quem caiu mantém a perda. Só na última partida, uma vez.\n`!corrigirvitoria 2 A` ou `/corrigirvitoria` • Corrige o último resultado da sala A (5 min, uma vez). Use `forcar` para valer mesmo após o MVP votado.\n`!rematch A` • Volta os 10 da sala A para novo lobby, com times reequilibrados.\n🔥 **FDS LCL (automático):** sex 08h abre a fila LCL e liga o LCL BOT; dom 23h59 fecha, posta o ranking e desliga.'
   },
   {
     name: '🎯 Roleta — vagas da próxima (Sala de Espera)',
@@ -4325,6 +4336,7 @@ module.exports = {
   isTierSEligibleMember,
   isTierSVoiceChannel,
   isMemberInTierSVoiceChannel,
+  isMemberMicReady,
   isStaffBypass,
   getClassicTierSQueueChannelId,
   getLobbyTier,

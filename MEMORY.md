@@ -759,3 +759,12 @@ database/                    ← fallback JSON local
 - Deploy: commit `b6cf6cc` em `feat/torneio-onoff` (push feito). `caps-bot` reiniciado no PM2 (PID 60244); log confirma `[DB] Conectado ao MongoDB.`, `Cache aquecido: systemMeta/queue/currentMatch/seasonMeta/playerStats` e nenhum erro novo em ~50 s (o `caps-bot-error.log` não cresceu; as linhas de `ENOTFOUND`/`UNKNOWN` são de PIDs antigos, 61616/62144/71780).
 - Próxima verificação operacional: acompanhar `!ping`/`!entrar` em uso real. Com Atlas lento, os comandos devem responder pelo cache/espelho em ≤2,5 s e as escritas ficam pendentes em `database/.pending-sync.json` para reenvio na reconexão.
 
+## Atualização de sessão — 2026-12-11 (mic obrigatório + devolução por AFK/queda)
+
+- **Microfone/fone:** `!entrar` (mensagem, botão e `/entrar`) é recusado quando o membro está mudo/ensurdecido no canal (`selfMute`, `selfDeaf`, `serverMute`, `serverDeaf`, `mute`, `deaf`, `suppress`). O Discord não expõe o hardware; a checagem usa o estado de voz. Novo helper `isMemberMicReady()` em `utils/lobbyUtils.js`, exportado e coberto por `tests/rules.test.js`. A regra aparece no `!regras` (seção 2) e no guia da staff.
+- **AFK/queda:** novo comando `!caiu @jogador [A|B|C]` (aliases `!afk`, `!ausente`, `!quit`), só staff, apenas na última partida finalizada e uma vez por partida. Quem caiu **mantém a perda**; os demais do time derrotado recebem de volta os pontos custom perdidos (`internalRating`), sem alterar o placar V/D. Se o jogador estava no time vencedor, o comando recusa.
+- `!vitoria` agora grava `playerResults` (delta real por jogador com `beforeRating`/`afterRating`) no `recentVictory`/`recentVictories`. Partidas antigas usam o `correctionSnapshot` como fallback. A devolução usa `afterRating - beforeRating` para não devolver mais do que o perdido quando o rating bate no piso 0.
+- Arquivos: `application/use-cases/refundAfkLosses.js` (novo), `commands/legacyCommands.js`, `commands/handlers/victoryCommandHandlers.js`, `commands/handlers/queueCommandHandlers.js`, `utils/lobbyUtils.js`, `index.js`, `tests/refund-afk.test.js` (novo), `tests/rules.test.js`, `tests/parity.test.js`.
+- Testes: **463 no total, 460 passam, 3 falhas baseline** (`balance` ×2 e `evento-sexta` ×1). `node --check` OK nos arquivos alterados.
+
+

@@ -984,6 +984,12 @@ async function processCommand(message, rawContent) {
       case 'corrigervitoria': // Alias legado; a grafia correta é corrigirvitoria.
         await handlers.handleCorrectVictoryCommand(message, args);
         break;
+      case 'caiu':
+      case 'afk':
+      case 'ausente':
+      case 'quit':
+        await handlers.handleAfkRefundCommand(message, args);
+        break;
       case 'sincronizar-cargos':
       case 'sync':
         if (['elo', 'todos', 'riot'].includes(String(args[0] || '').toLowerCase())) {

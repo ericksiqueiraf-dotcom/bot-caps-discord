@@ -3,6 +3,7 @@ const {
   announceTopOneChanges,
   recordWeeklyActivity
 } = require('../../utils/lobbyUtils');
+const { getStatsBucketKey } = require('../../domain/ranking/playerStats');
 
 const CORRECTION_SYSTEM_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
 
@@ -139,6 +140,33 @@ async function handleVictoryCommandFlow({
     teamOne: (match.teamOne || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname })),
     teamTwo: (match.teamTwo || []).map((player) => ({ discordId: player.discordId, nickname: player.nickname }))
   };
+  // Placar por jogador desta partida: usado por !caiu para devolver os pontos
+  // dos colegas do time derrotado sem tocar na perda de quem caiu.
+  const resultsBucketKey = getStatsBucketKey(match.mode, match.format);
+  const losingTeam = String(winningTeam) === '1' ? '2' : '1';
+  const playerResults = {};
+  for (const winner of victoryResult.winners || []) {
+    playerResults[String(winner.discordId)] = {
+      nickname: winner.nickname,
+      team: String(winningTeam),
+      result: 'win',
+      bucketKey: resultsBucketKey,
+      beforeRating: winner.beforeRank,
+      afterRating: winner.afterRank,
+      delta: winner.ratingDelta
+    };
+  }
+  for (const loser of victoryResult.losers || []) {
+    playerResults[String(loser.discordId)] = {
+      nickname: loser.nickname,
+      team: losingTeam,
+      result: 'loss',
+      bucketKey: resultsBucketKey,
+      beforeRating: loser.beforeRank,
+      afterRating: loser.afterRank,
+      delta: loser.ratingDelta
+    };
+  }
   const systemMeta = await loadVictorySystemMeta();
   const finishedEntry = {
     guildId: message.guild.id,
@@ -149,6 +177,7 @@ async function handleVictoryCommandFlow({
     letter: match.letter || null,
     startedAt: match.createdAt || '',
     finishedAt,
+    playerResults,
     ...finishedTeams,
     ...(message._isVictoryCorrection ? {
       correctedFromTeam: String(message._isVictoryCorrection.fromTeam || ''),

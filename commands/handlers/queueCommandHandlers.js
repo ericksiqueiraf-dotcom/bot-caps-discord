@@ -9,6 +9,7 @@ async function handleEnterCommandFlow({
     getNicknameArgs,
     isMemberInQueueVoiceChannel,
     isMemberInTierSVoiceChannel,
+    isMemberMicReady,
     enterQueue,
     createEnterQueueDeps,
     replyToMessage,
@@ -30,6 +31,16 @@ async function handleEnterCommandFlow({
   if (!isMemberInQueueVoiceChannel(message.member, selectedMode)) {
     const expectedChannelName = selectedMode === QUEUE_MODES.ARAM ? 'Lobby ARAM' : 'Lobby Classic ou Lobby TIER S';
     await replyToMessage(message, `Voce precisa estar no canal de voz \`${expectedChannelName}\` para entrar nessa fila.`);
+    return;
+  }
+
+  // Regra da personalizada: sem microfone/fone nao entra.
+  if (typeof isMemberMicReady === 'function' && !isMemberMicReady(message.member)) {
+    await replyToMessage(
+      message,
+      '🎤 **Sem microfone/fone não dá para jogar a personalizada.**\n' +
+      'Entre no canal de voz com o áudio ativo e **desmute/desensurdeça** antes de usar `!entrar`.'
+    );
     return;
   }
 
