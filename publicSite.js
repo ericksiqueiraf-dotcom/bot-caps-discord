@@ -150,6 +150,11 @@ function createApp(service = defaultService) {
     });
   }
 
+  // Verificação do produto exigida pelo portal de desenvolvedores da Riot.
+  app.get('/riot.txt', (req, res) => {
+    res.type('text/plain').send('0b31803c-c40c-4eef-95c5-0c18b62f54e7');
+  });
+
   app.get('/health', (req, res) => res.status(200).json({ ok: true }));
 
   // ─── SEO técnico ───
