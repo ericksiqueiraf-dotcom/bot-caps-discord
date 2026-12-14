@@ -1,9 +1,9 @@
 // Duelos 1x1 de PDL: A desafia B valendo pontos; quem vencer leva.
 // Estado em systemMeta.duelos [ { id, a, b, pontos, status, createdAt } ].
 // Liquidação acontece no pós-vitória (adversários em times opostos).
-const DUEL_MIN = 10;
-const DUEL_MAX = 200;
-const DUEL_DEFAULT = 50;
+const DUEL_MIN = 30;
+const DUEL_MAX = 30;
+const DUEL_DEFAULT = 30;
 const DUEL_EXPIRY_MS = 7 * 24 * 3600 * 1000;
 
 function expireDuels(duelos = [], nowMs = Date.now()) {
@@ -21,7 +21,7 @@ function createDuel(duelos, challengerId, challengedId, pontos, nowMs = Date.now
   if (!a || !b || a === b) return { ok: false, message: 'Desafie alguém válido (não vale você mesmo).' };
   const valor = Number(pontos ?? DUEL_DEFAULT);
   if (!Number.isInteger(valor) || valor < DUEL_MIN || valor > DUEL_MAX) {
-    return { ok: false, message: `Pontos de ${DUEL_MIN} a ${DUEL_MAX} (padrão ${DUEL_DEFAULT}).` };
+    return { ok: false, message: `O duelo vale exatamente ${DUEL_DEFAULT} PDL.` };
   }
   const pending = expireDuels(duelos, nowMs);
   if (pendingBetween(pending, a, b)) return { ok: false, message: 'Já existe um duelo pendente entre vocês.' };

@@ -2254,7 +2254,7 @@ function buildLeaderboardEmbed(statsData, mode = QUEUE_MODES.CLASSIC, format = n
     embed.addFields({
       name: 'Sem estatísticas ainda',
       value: duelRank
-        ? 'Nenhum duelo foi concluído ainda. Desafie alguém com `!duelo @usuario [10-200]`.'
+        ? 'Nenhum duelo foi concluído ainda. Desafie alguém com `!duelo @usuario` (vale exatamente 30 PDL).'
         : `Nenhuma partida ${modeLabel} foi registrada até o momento.`
     });
     return embed;
@@ -2322,7 +2322,7 @@ function buildTopTenEmbed(statsData, seasonMeta, mode, format = null, options = 
     embed.addFields({
       name: `Sem ranking ainda`,
       value: duelRank
-        ? 'Nenhum duelo foi concluído neste período. Desafie alguém com `!duelo @usuario [10-200]`.'
+        ? 'Nenhum duelo foi concluído neste período. Desafie alguém com `!duelo @usuario` (vale exatamente 30 PDL).'
         : `Ainda nao ha jogadores ranqueados no modo ${modeLabel} neste periodo.`
     });
 

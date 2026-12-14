@@ -768,3 +768,20 @@ database/                    ← fallback JSON local
 - Testes: **463 no total, 460 passam, 3 falhas baseline** (`balance` ×2 e `evento-sexta` ×1). `node --check` OK nos arquivos alterados.
 
 
+## Atualização de sessão — 2026-12-11 (`!duelo` com padrão de 30 PDL)
+
+- O padrão anterior do serviço de duelos era 50 PDL. Alterado `services/dueloService.js` para `DUEL_DEFAULT = 30`; sem argumento numérico, os desafios registram 30 PDL de ganho/perda.
+- Fluxos aceitos: desafiar com `!duelo @jogador` (30 PDL padrão), aceitar com `!duelo aceitar` (não exige número). O valor opcional continua aceitando 10–200 PDL. Ajuda, mensagens de uso e textos do ranking agora informam o padrão 30.
+- Alterações em código concluídas; validar sintaxe e reiniciar `caps-bot` antes de considerar a mudança ativa. Nenhum teste foi executado.
+
+## Atualização de sessão — 2026-12-11 (`!duelo` fixo em 30 PDL)
+
+- Ajuste mais recente: retirado o valor opcional do desafio. `!duelo @jogador` vale exatamente 30 PDL; `!duelo @jogador <número>` é recusado e pede para omitir a quantidade. `!duelo aceitar` segue sem número.
+- `DUEL_MIN` e `DUEL_MAX` agora são ambos 30, e a validação do serviço recusa qualquer liquidação/desafio com outro valor. Ajuda, mensagens do ranking e guia de comandos informam o valor fixo.
+- Esta atualização substitui a nota anterior desta data que dizia que 10–200 PDL continuava opcional. `node --check` passou nos três arquivos JS alterados; PM2 `caps-bot` reiniciado e confirmado `online` (PID 46796). Sem testes executados.
+
+## Atualização de sessão — 2026-12-13 (sincronização de duelo fixo)
+
+- Estado atual do `!duelo`: valor fixo de 30 PDL, sem escolha de quantidade. `!duelo @jogador` inicia o desafio; `!duelo aceitar` aceita sem número. Quantidade numérica no desafio é recusada. As notas de 2026-12-11 imediatamente abaixo preservam o histórico da mudança e a última delas já registrava que 30 é fixo.
+- Esta solicitação sincroniza somente os arquivos do duelo e a memória. Outras alterações já existentes no checkout — especialmente JSONs vivos de `database/`, arquivos de `lcl-bot/`, imagens e `.commandcode/` — não fazem parte do commit e ficam preservadas.
+
