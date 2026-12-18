@@ -27,6 +27,12 @@ const { startSocialScheduler } = require('./services/socialService');
 const { startBackupScheduler } = require('./services/backupService');
 const { handleTempVoiceStateUpdate, scheduleExistingEmptyTempRooms } = require('./services/tempVoiceService');
 const {
+  STAFF_AUDIT_COMMANDS,
+  isStaffOrCaptainMember,
+  payloadToText,
+  logStaffCommand
+} = require('./services/staffAuditLog');
+const {
   createBalancedTeams,
   calculateHybridMmr,
   calculateSeedRating,
@@ -740,6 +746,21 @@ async function processCommand(message, rawContent) {
 
   console.log(`[COMANDO] ${message.author.tag}: ${rawContent}`);
 
+  // Auditoria: comandos de staff/capitão vão para o canal de logs-staff
+  // com autor, comando e resultado (resposta ou erro).
+  const audit = STAFF_AUDIT_COMMANDS.has(command) && isStaffOrCaptainMember(message.member);
+  let auditOutcome = 'ok';
+  let auditDetail = '';
+  let capturedReply = '';
+  const originalReply = audit ? message.reply : null;
+  if (audit) {
+    message.reply = async (payload) => {
+      const sent = await originalReply.call(message, payload);
+      if (!capturedReply) capturedReply = payloadToText(payload);
+      return sent;
+    };
+  }
+
   try {
     switch (command) {
       case 'ping':
@@ -1019,8 +1040,23 @@ async function processCommand(message, rawContent) {
         break;
     }
   } catch (error) {
+    auditOutcome = 'error';
+    auditDetail = `${error.name}: ${error.message}`;
     console.error(`[ERRO] Comando '${rawContent}':`, error);
     await replyToMessage(message, `❌ Ocorreu um erro inesperado: \`${error.name}: ${error.message}\`. Por favor, relate ao desenvolvedor.`);
+  } finally {
+    if (audit) {
+      message.reply = originalReply;
+      await logStaffCommand({
+        guild: message.guild,
+        actor: message.author,
+        source: 'mensagem',
+        command: `!${command}`,
+        args: args.join(' '),
+        outcome: auditOutcome,
+        detail: auditDetail || capturedReply
+      });
+    }
   }
 }
 
@@ -1287,6 +1323,20 @@ client.on('interactionCreate', async (interaction) => {
   const selectorArgs = [mode, format, room].filter(Boolean);
   const contextContent = `/${interaction.commandName} ${selectorArgs.join(' ')}`.trim();
   const context = createInteractionContext(interaction, { content: contextContent, targetUser });
+
+  // Auditoria dos slash commands de staff/capitão no mesmo canal de logs.
+  const slashAudit = STAFF_AUDIT_COMMANDS.has(interaction.commandName) && isStaffOrCaptainMember(interaction.member);
+  let slashOutcome = 'ok';
+  let slashDetail = '';
+  let slashCaptured = '';
+  const originalEditReply = slashAudit ? interaction.editReply : null;
+  if (slashAudit) {
+    interaction.editReply = async (payload) => {
+      const sent = await originalEditReply.call(interaction, payload);
+      if (!slashCaptured) slashCaptured = payloadToText(payload);
+      return sent;
+    };
+  }
 
   try {
     switch (interaction.commandName) {
@@ -1615,6 +1665,8 @@ client.on('interactionCreate', async (interaction) => {
       await interaction.editReply({ content: '✅ Comando processado.' }).catch(() => null);
     }
   } catch (error) {
+    slashOutcome = 'error';
+    slashDetail = `${error.name}: ${error.message}`;
     console.error(`[SLASH] Erro no comando '${interaction.commandName}':`, error);
 
     const errorMessage = `❌ Ocorreu um erro inesperado: \`${error.name}: ${error.message}\`. Por favor, relate ao desenvolvedor.`;
@@ -1626,6 +1678,22 @@ client.on('interactionCreate', async (interaction) => {
 
     // Se já foi adiado ou respondido, atualizamos a resposta original para tirar o "pensando"
     await interaction.editReply({ content: errorMessage }).catch(() => interaction.followUp({ content: errorMessage })).catch(() => null);
+  } finally {
+    if (slashAudit) {
+      interaction.editReply = originalEditReply;
+      const optionArgs = (interaction.options?.data || [])
+        .map((option) => `${option.name}:${option.value?.id || option.value || ''}`)
+        .join(' ');
+      await logStaffCommand({
+        guild: interaction.guild,
+        actor: interaction.user,
+        source: 'slash',
+        command: `/${interaction.commandName}`,
+        args: optionArgs,
+        outcome: slashOutcome,
+        detail: slashDetail || slashCaptured
+      });
+    }
   }
 });
 

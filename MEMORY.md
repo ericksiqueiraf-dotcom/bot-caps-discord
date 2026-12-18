@@ -785,3 +785,12 @@ database/                    ← fallback JSON local
 - Estado atual do `!duelo`: valor fixo de 30 PDL, sem escolha de quantidade. `!duelo @jogador` inicia o desafio; `!duelo aceitar` aceita sem número. Quantidade numérica no desafio é recusada. As notas de 2026-12-11 imediatamente abaixo preservam o histórico da mudança e a última delas já registrava que 30 é fixo.
 - Esta solicitação sincroniza somente os arquivos do duelo e a memória. Outras alterações já existentes no checkout — especialmente JSONs vivos de `database/`, arquivos de `lcl-bot/`, imagens e `.commandcode/` — não fazem parte do commit e ficam preservadas.
 
+## Atualização de sessão — 2026-12-18 (canal de auditoria de comandos de staff)
+
+- Criado no Discord o canal de texto **`🛠️┃logs-staff`** (ID `1583495928097144884`) na categoria `📊・ARENA` e registrado em `config.textChannels.staffLogChannelId`.
+- Novo `services/staffAuditLog.js`: posta um embed com **autor**, **origem** (mensagem/slash), **comando**, **argumentos** e **resultado** (resposta capturada ou erro). `STAFF_AUDIT_COMMANDS` lista os comandos auditáveis (vitória, PDL, caiu, roleta, start, rematch, correção, limpeza, temporada, sync, cargos etc.); comandos pessoais ficam de fora.
+- Auditoria só acontece quando quem executa é **Admin/Staff** (ManageMessages/Administrator) ou **Capitão CAPS** (`roles.captainRoleId`).
+- `index.js` instrumenta os dois caminhos: `processCommand` (mensagens) e `interactionCreate` (slash). A resposta é capturada embrulhando `message.reply`/`interaction.editReply` durante a execução; o wrapper é restaurado no `finally` e nunca quebra o comando original.
+- Testes: `tests/staff-audit-log.test.js` (5 casos). Suíte completa: 475 testes, com as falhas pré-existentes do checkout atual (`balance` ×2, `evento-sexta` ×1, `duelo` por testes antigos esperando 50 PDL e `parity` pelos exports de coaching ainda não declarados) — nenhuma ligada a esta mudança.
+
+
