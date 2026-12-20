@@ -2052,7 +2052,7 @@ const RULES_SECTIONS = [
   },
   {
     name: '🏆 5. Pontos e rankings',
-    value: 'Todo mundo começa com **1000 pontos custom + elo**. Ganhar de time mais forte vale mais PDL; ganhar de time mais fraco vale menos. `!top10` e `!placar` = ranking geral, com todos os elos juntos (o antigo filtro TIER S foi unificado). Desempate por winrate. Na temporada oficial, precisa de **10 jogos** para aparecer no ranking.'
+    value: 'Todo mundo começa com **1000 pontos custom + elo**. Ganhar de time mais forte vale mais PDL; ganhar de time mais fraco vale menos. `!toprank` e `!placar` = ranking geral, com todos os elos juntos (o antigo filtro TIER S foi unificado). Desempate por winrate. Na temporada oficial, precisa de **10 jogos** para aparecer no ranking.'
   },
   {
     name: '🔥 6. Cargo INFERNAL (5 vitórias seguidas)',
@@ -2068,7 +2068,7 @@ const RULES_SECTIONS = [
   },
   {
     name: '📊 9. Temporada',
-    value: 'Os pontos zeram a cada temporada (volta aos 1000 + elo) e os campeões ficam no histórico (`!temporadas`). Jogue sério desde o dia 1: cada vitória conta para o top 10.'
+    value: 'Os pontos zeram a cada temporada (volta aos 1000 + elo) e os campeões ficam no histórico (`!temporadas`). Jogue sério desde o dia 1: cada vitória conta para o ranking.'
   }
 ];
 
@@ -2298,24 +2298,26 @@ function buildLeaderboardEmbed(statsData, mode = QUEUE_MODES.CLASSIC, format = n
   return embed;
 }
 
+const TOP_RANK_LIMIT = 20;
+
 function buildTopTenEmbed(statsData, seasonMeta, mode, format = null, options = {}) {
   const duelRank = isDuelRankView(mode);
   const rankedPlayers = duelRank
-    ? getRankedPlayersByDuel(options?.duelos || [], statsData, seasonMeta).slice(0, 10)
-    : getRankedPlayersByMode(statsData, mode, format, seasonMeta, options).slice(0, 10);
+    ? getRankedPlayersByDuel(options?.duelos || [], statsData, seasonMeta).slice(0, TOP_RANK_LIMIT)
+    : getRankedPlayersByMode(statsData, mode, format, seasonMeta, options).slice(0, TOP_RANK_LIMIT);
   const modeLabel = getStatsBucketLabel(mode, format);
   const titleLabel = modeLabel;
   const medals = ['🥇', '🥈', '🥉'];
 
   const embed = new EmbedBuilder()
     .setColor(THEME.RANK)
-    .setTitle(`🏆 Top 10 - ${titleLabel}`)
+    .setTitle(`🏆 Top ${TOP_RANK_LIMIT} - ${titleLabel}`)
     .setDescription(
       duelRank
         ? `Duelos 1v1 de PDL concluídos nas partidas. Período: **${getSeasonDisplayLabel(seasonMeta)}**`
         : `Período atual: **${getSeasonDisplayLabel(seasonMeta)}**`
     )
-    .setFooter({ text: `${FOOTER_PREFIX} • Top 10 ${titleLabel}` })
+    .setFooter({ text: `${FOOTER_PREFIX} • Top ${TOP_RANK_LIMIT} ${titleLabel}` })
     .setTimestamp();
 
   if (rankedPlayers.length === 0) {
@@ -2357,7 +2359,7 @@ function buildTopTenEmbed(statsData, seasonMeta, mode, format = null, options = 
 
   splitEmbedFieldChunks(decoratedEntries).forEach((chunk, index) => {
     embed.addFields({
-      name: index === 0 ? `Top 10 ${modeLabel}` : `Top 10 ${modeLabel} (${index + 1})`,
+      name: index === 0 ? `Top ${TOP_RANK_LIMIT} ${modeLabel}` : `Top ${TOP_RANK_LIMIT} ${modeLabel} (${index + 1})`,
       value: chunk
     });
   });
@@ -3144,7 +3146,7 @@ async function postDailyRankUpdates() {
         .setColor(THEME.INFO)
         .setTitle('📌 Consulte os rankings quando quiser')
         .setDescription([
-          '`!top10` — Classic',
+          '`!toprank` — Classic',
           '`!toprankinfernal` — INFERNAL',
           '`!topconvites` — Convites',
           '`!duelorank` — Duelo',

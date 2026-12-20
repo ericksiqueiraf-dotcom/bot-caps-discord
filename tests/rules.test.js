@@ -11,7 +11,7 @@ describe('!regras', () => {
       assert.ok(field.value.length <= 1024, `field excede 1024: ${field.name}`);
     }
     const text = embed.data.fields.map((f) => `${f.name} ${f.value}`).join('\n').toLowerCase();
-    for (const keyword of ['cadastrar', 'tier s', 'infernal', 'espera', 'roleta', 'mvp', 'temporada', 'top10']) {
+    for (const keyword of ['cadastrar', 'tier s', 'infernal', 'espera', 'roleta', 'mvp', 'temporada', 'toprank']) {
       assert.ok(text.includes(keyword), `regras sem o tema: ${keyword}`);
     }
   });

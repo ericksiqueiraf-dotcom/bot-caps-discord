@@ -2414,10 +2414,10 @@ function buildAjudaEmbed(page = 1) {
       .setTitle('📚 Guia de Comandos (2/2) — Ranking e extras')
       .setDescription('Ranking, clube VIP, salas temporárias e extras. Página 1 no `!ajuda`.')
       .addFields(
-        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite 1|2 [A|B|C]` • Sala A é o padrão quando omitida; aposta fixa de 10 pontos, acerto +10 líquidos, erro −10\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • TOP 10 dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!top10` • Top 10 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
+        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite 1|2 [A|B|C]` • Sala A é o padrão quando omitida; aposta fixa de 10 pontos, acerto +10 líquidos, erro −10\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • Ranking dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!toprank` • Top 20 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
         { name: '💎 Clube VIP', value: '`!clube` • Tiers, assinatura PIX e renovação -10%\n`!querolive` • Entrar/sair do ping 🔴 Ao Vivo\n`!live <link>` • Divulgar live Twitch/YouTube/Kick (Lendário 6h, Apoiador 24h)' },
         { name: '🔊 Salas temporárias (dono da sala)', value: 'Entre no ➕・criar-sala para ganhar sua sala\n`!salahub` • Lista as salas ativas\n`!sala` • Mostra sua sala • `!sala <nome>` renomeia\n`!convidar @u` • Chama alguém p/ sua sala\n`!salalock` • Tranca (`!salalock abrir` destranca)\n`!salalimit <0-99>` • Limite de usuários (0 = sem limite)\n`!salaexpulsar @u` • Remove alguém da sala\n`!limparvoz` • Apaga sua sala (dentro dela)' },
-        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite 1|2 [A|B|C]` • Sala A por padrão; acerto +10 líquidos, erro −10 • `!missoes` • Missões da semana\n`!duelo @u` • Desafio fixo de 30 PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 10 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
+        { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite 1|2 [A|B|C]` • Sala A por padrão; acerto +10 líquidos, erro −10 • `!missoes` • Missões da semana\n`!duelo @u` • Desafio fixo de 30 PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 20 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
         { name: '⬅️ Página 1', value: '`!ajuda` • Cadastro, fila e voto\n`!staff` • Guia da staff (restrito)' }
       );
     } else {
@@ -2599,7 +2599,7 @@ async function handleDueloCommand(message, args = [], targetUserOverride = null)
       return await replyToMessage(message, `🏆 Resultado registrado: ${winner} matou primeiro e venceu o duelo contra ${loser}. **+${result.duel.pontos} PDL** para o vencedor e **-${result.duel.pontos} PDL** para o perdedor.`);
     }
 
-    // Rank do duelo: Top 10 de quem mais venceu duelos (mesma view do `!top10 duelo`).
+    // Rank do duelo: Top 20 de quem mais venceu duelos (mesma view do `!toprank duelo`).
     if (['rank', 'ranking', 'top', 'top10', 'topduelos'].includes(sub)) {
       return await handleTopTenCommand(message, ['duelo']);
     }
@@ -2628,7 +2628,7 @@ async function handleHelpCommand(message, page = 1) {
     const embed = buildAjudaEmbed(page);
   const sent = await sendToMessageChannel(message, { embeds: [embed] });
     if (!sent) {
-      await replyToMessage(message, '📚 Comandos: `!cadastrar Nick#TAG` • `!entrar` • `!entrar aram` • `!fila` • `!espera` • `!sair` • `!votar 1/2` • `!perfil` • `!placar` • `!top10` • `!topstreak` • `!clube` • `!querolive` • `!live` • `!staff` • `!start` • `!vitoria` • `!temporadas`');
+      await replyToMessage(message, '📚 Comandos: `!cadastrar Nick#TAG` • `!entrar` • `!entrar aram` • `!fila` • `!espera` • `!sair` • `!votar 1/2` • `!perfil` • `!placar` • `!toprank` • `!topstreak` • `!clube` • `!querolive` • `!live` • `!staff` • `!start` • `!vitoria` • `!temporadas`');
     }
   } catch (error) {
     console.error('[ERRO] !ajuda:', error);
@@ -3435,7 +3435,7 @@ async function buildOnboardingGuideEmbed(guild) {
         value:
           '`!perfil` — Seu card com MMR e histórico\n' +
           '`!placar` — Ranking CLASSIC geral (todos os elos)\n' +
-          '`!top10 duelo` — Top 10 dos duelos • `!top10 tt` — Twisted Treeline 3x3\n' +
+          '`!toprank duelo` — Top 20 dos duelos • `!toprank tt` — Twisted Treeline 3x3\n' +
           '`!topstreak` — Maiores sequências de vitória ativas\n' +
           '`!temporadas` — Períodos arquivados'
       },

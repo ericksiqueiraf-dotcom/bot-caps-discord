@@ -278,7 +278,8 @@ function buildRanking(statsData, seasonMeta, seasonHistory = null) {
     total: cards.length,
     minGames: getMinGames(seasonMeta),
     podium: cards.slice(0, 3),
-    rest: cards.slice(3, 10),
+    // Vitrine do site: 50 primeiros (3 do podio + 47 na lista).
+    rest: cards.slice(3, 50),
     // Quem já jogou mas ainda não fechou o mínimo da temporada. Existe para o
     // site nunca ficar vazio no início da temporada (o reset é intencional).
     qualificacao: buildQualification(statsData, seasonMeta),

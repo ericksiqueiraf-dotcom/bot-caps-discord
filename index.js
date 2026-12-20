@@ -176,7 +176,7 @@ function buildSlashCommands() {
           { name: 'Aceitar', value: 'aceitar' },
           { name: 'Recusar', value: 'recusar' },
           { name: 'Lista', value: 'lista' },
-          { name: 'Rank (Top 10 dos duelos)', value: 'rank' }
+          { name: 'Rank (Top 20 dos duelos)', value: 'rank' }
         ))
       .addUserOption((option) => option.setName('usuario').setDescription('Adversário (p/ desafiar)').setRequired(false))
       .addIntegerOption((option) => option.setName('pontos').setDescription('10 a 200').setRequired(false).setMinValue(10).setMaxValue(200)),
@@ -232,8 +232,8 @@ function buildSlashCommands() {
           )
       ),
     new SlashCommandBuilder()
-      .setName('top10')
-      .setDescription('Mostra o top 10 do ranking escolhido.')
+      .setName('toprank')
+      .setDescription('Mostra o top 20 do ranking escolhido.')
       .addStringOption((option) =>
         option
           .setName('modo')
@@ -799,7 +799,9 @@ async function processCommand(message, rawContent) {
       case 'placar':
         await handlers.handleLeaderboardCommand(message, args);
         break;
+      case 'toprank':
       case 'top10':
+      case 'top20':
         await handlers.handleTopTenCommand(message, args);
         break;
       case 'topstreak':
@@ -1397,7 +1399,9 @@ client.on('interactionCreate', async (interaction) => {
       case 'placar':
         await handlers.handleLeaderboardCommand(context, [mode, format].filter(Boolean));
         break;
+      case 'toprank':
       case 'top10':
+      case 'top20':
         await handlers.handleTopTenCommand(context, [mode, format].filter(Boolean));
         break;
       case 'topstreak':

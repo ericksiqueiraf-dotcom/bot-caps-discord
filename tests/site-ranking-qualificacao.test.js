@@ -103,6 +103,19 @@ test('selo de apoiador é aplicado ao ranking e à qualificação', () => {
   assert.equal(ranking.qualificacao[0].supporterLabel, '👑 Lendário');
 });
 
+test('a vitrine do site mostra os 50 primeiros do ranking', () => {
+  const players = {};
+  for (let i = 1; i <= 60; i += 1) {
+    players[`p${i}`] = mkPlayer({ nick: `P${i}#br1`, discordId: String(2000 + i), wins: 6, losses: 0, rating: 1000 + i });
+  }
+  const ranking = buildRanking({ players }, { phase: 'testing' }, { seasons: [] });
+
+  assert.equal(ranking.total, 60);
+  assert.equal(ranking.podium.length, 3);
+  assert.equal(ranking.rest.length, 47);
+  assert.equal(ranking.podium.length + ranking.rest.length, 50);
+});
+
 test('buildQualification é puro e não modifica o statsData original', () => {
   const stats = { players: { a: mkPlayer({ nick: 'A#br1', discordId: '1', wins: 1, losses: 0 }) } };
   const before = JSON.stringify(stats);

@@ -794,3 +794,12 @@ database/                    ← fallback JSON local
 - Testes: `tests/staff-audit-log.test.js` (5 casos). Suíte completa: 475 testes, com as falhas pré-existentes do checkout atual (`balance` ×2, `evento-sexta` ×1, `duelo` por testes antigos esperando 50 PDL e `parity` pelos exports de coaching ainda não declarados) — nenhuma ligada a esta mudança.
 
 
+
+## Atualização de sessão — 2026-12-19 (top 20 no Discord e top 50 no site)
+
+- `!top10` virou **`!toprank`** no Discord (aliases `!top10` e `!top20` continuam aceitos). O embed agora mostra os **20 primeiros**, com título/rodapé "Top 20"; o mesmo vale para `!toprank duelo` e `!toprank tt`. Slash registrado como **`/toprank`**.
+- `buildTopTenEmbed` ganhou `TOP_RANK_LIMIT = 20` em `utils/lobbyUtils.js`.
+- Site: `buildRanking` em `admin/siteService.js` agora devolve pódio (3) + `rest` até o 50º (`cards.slice(3, 50)`), totalizando **50 jogadores** na vitrine.
+- Textos de ajuda/regras atualizados (`!toprank`): `RULES_SECTIONS`, guia de comandos, onboarding, log diário e `contentTextService`.
+- Testes novos: `tests/top-rank-limit.test.js` (20 no Discord, corta o 21º) e caso do site em `tests/site-ranking-qualificacao.test.js` (pódio 3 + 47 = 50 de 60). `tests/rules.test.js` passou a procurar `toprank`.
+- Validado com `node --check` e testes focados 15/15. As demais alterações não commitadas do checkout pertencem a outras sessões e foram preservadas.
