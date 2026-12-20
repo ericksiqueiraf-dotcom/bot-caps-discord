@@ -803,3 +803,4 @@ database/                    ← fallback JSON local
 - Textos de ajuda/regras atualizados (`!toprank`): `RULES_SECTIONS`, guia de comandos, onboarding, log diário e `contentTextService`.
 - Testes novos: `tests/top-rank-limit.test.js` (20 no Discord, corta o 21º) e caso do site em `tests/site-ranking-qualificacao.test.js` (pódio 3 + 47 = 50 de 60). `tests/rules.test.js` passou a procurar `toprank`.
 - Validado com `node --check` e testes focados 15/15. As demais alterações não commitadas do checkout pertencem a outras sessões e foram preservadas.
+- Ajuste de exibição: quando o Top 20 não cabe em um campo do embed, a continuação agora aparece como `Top 20 CLASSIC — continuação` em vez de `Top 20 CLASSIC (2)`.

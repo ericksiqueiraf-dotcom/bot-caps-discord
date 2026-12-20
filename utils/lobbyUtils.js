@@ -2359,7 +2359,7 @@ function buildTopTenEmbed(statsData, seasonMeta, mode, format = null, options = 
 
   splitEmbedFieldChunks(decoratedEntries).forEach((chunk, index) => {
     embed.addFields({
-      name: index === 0 ? `Top ${TOP_RANK_LIMIT} ${modeLabel}` : `Top ${TOP_RANK_LIMIT} ${modeLabel} (${index + 1})`,
+      name: index === 0 ? `Top ${TOP_RANK_LIMIT} ${modeLabel}` : `Top ${TOP_RANK_LIMIT} ${modeLabel} — continuação`,
       value: chunk
     });
   });
