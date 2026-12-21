@@ -1,7 +1,8 @@
 // Compacta o systemMeta antes de gravar/ler:
 // - `recentVictories` é histórico curto para !rematch/site e NUNCA precisa do
 //   snapshot de correção (cada snapshot tem ~80 KB e o doc chegou a 588 KB).
-// - `recentVictory.correctionSnapshot` só serve por 5 minutos; depois disso é
+// - `recentVictory.correctionSnapshot` serve para a correção normal (5 min) e
+//   para `forcar` (janela maior via `forceExpiresAt`). Depois disso é
 //   descartado para o documento não crescer para sempre.
 // Puro e testável — não acessa banco nem Discord.
 
@@ -11,10 +12,17 @@ function stripCorrectionSnapshot(entry) {
   return summary;
 }
 
+function snapshotRetentionEnd(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return Number.NaN;
+  const ends = [Number(snapshot.expiresAt), Number(snapshot.forceExpiresAt)]
+    .filter((value) => Number.isFinite(value));
+  return ends.length > 0 ? Math.max(...ends) : Number.NaN;
+}
+
 function snapshotIsUsable(snapshot, nowMs) {
   if (!snapshot || typeof snapshot !== 'object') return false;
-  const expiresAt = Number(snapshot.expiresAt);
-  return Number.isFinite(expiresAt) && expiresAt > nowMs;
+  const end = snapshotRetentionEnd(snapshot);
+  return Number.isFinite(end) && end > nowMs;
 }
 
 function compactSystemMeta(meta, nowMs = Date.now()) {
@@ -39,5 +47,6 @@ function compactSystemMeta(meta, nowMs = Date.now()) {
 module.exports = {
   compactSystemMeta,
   stripCorrectionSnapshot,
-  snapshotIsUsable
+  snapshotIsUsable,
+  snapshotRetentionEnd
 };

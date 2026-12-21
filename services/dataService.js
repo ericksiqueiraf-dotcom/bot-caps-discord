@@ -638,6 +638,39 @@ async function loadSystemMeta() {
   };
 }
 
+async function loadCoachingBenchmark(patch, region = 'br1') {
+  const id = `${String(region || 'br1').toLowerCase()}:${String(patch || '')}`;
+  if (!id.endsWith(':')) {
+    const database = await getDb();
+    if (!database) return null;
+    try {
+      return await database.collection('coachingBenchmarks').findOne({ _id: id });
+    } catch (error) {
+      markMongoFailure(error);
+    }
+  }
+  return null;
+}
+
+async function saveCoachingBenchmark(benchmark, region = 'br1') {
+  const patch = String(benchmark?.patch || '');
+  if (!patch) return false;
+  const database = await getDb();
+  if (!database) return false;
+  try {
+    const { _id, ...data } = benchmark;
+    await database.collection('coachingBenchmarks').updateOne(
+      { _id: `${String(region || 'br1').toLowerCase()}:${patch}` },
+      { $set: data },
+      { upsert: true }
+    );
+    return true;
+  } catch (error) {
+    markMongoFailure(error);
+    return false;
+  }
+}
+
 const VICTORY_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
 
 async function loadVictoryCorrectionMeta() {
@@ -832,6 +865,8 @@ module.exports = {
   saveSeasonHistory,
   loadSystemMeta,
   saveSystemMeta,
+  loadCoachingBenchmark,
+  saveCoachingBenchmark,
   loadVictoryCorrectionMeta,
   loadVictoryEffectsMeta,
   saveVictoryEffectsMeta,

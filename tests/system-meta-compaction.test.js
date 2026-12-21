@@ -40,6 +40,30 @@ test('mantem o snapshot do recentVictory enquanto nao expirou', () => {
   assert.equal(compacted.recentVictory.correctionSnapshot.expiresAt, NOW + 1000);
 });
 
+test('mantem o snapshot do recentVictory pela janela de forcar (forceExpiresAt)', () => {
+  const meta = {
+    recentVictory: {
+      matchId: 'a',
+      correctionSnapshot: snapshot(NOW - 1, { forceExpiresAt: NOW + 60000 })
+    }
+  };
+
+  const compacted = compactSystemMeta(meta, NOW);
+  assert.ok(compacted.recentVictory.correctionSnapshot);
+});
+
+test('descarta o snapshot do recentVictory quando expiresAt e forceExpiresAt expiraram', () => {
+  const meta = {
+    recentVictory: {
+      matchId: 'a',
+      correctionSnapshot: snapshot(NOW - 1000, { forceExpiresAt: NOW - 1 })
+    }
+  };
+
+  const compacted = compactSystemMeta(meta, NOW);
+  assert.ok(!('correctionSnapshot' in compacted.recentVictory));
+});
+
 test('descarta o snapshot do recentVictory depois dos 5 minutos', () => {
   const meta = {
     recentVictory: { matchId: 'a', correctionSnapshot: snapshot(NOW - 1) }

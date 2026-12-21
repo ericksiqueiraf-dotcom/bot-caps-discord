@@ -170,6 +170,10 @@
       Participantes e espectadores cadastrados podem apostar; com várias partidas, informe a sala.
       Acesso: jogador (em partida)
 
+  !toppalpites  /  alias !toppallpites
+      Top 10 semanal por pontos líquidos; mostra acertos, erros e aproveitamento. A semana reinicia na segunda-feira (horário de São Paulo).
+      Acesso: público
+
   !roleta  /  /roleta
       Sorteia na hora N perdedores para sair da sala: !roleta N A
       staff: !roleta N A @jogador   -   opcao: --com-infernal

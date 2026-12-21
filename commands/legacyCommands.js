@@ -119,6 +119,7 @@ function getVoteThreshold(teamSize) {
 }
 const RECENT_VICTORY_WINDOW_MS = 2 * 60 * 1000;
 const VICTORY_CORRECTION_WINDOW_MS = 5 * 60 * 1000;
+const VICTORY_CORRECTION_FORCE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const VICTORY_CORRECTION_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
 
 function cloneJson(value) {
@@ -1491,15 +1492,18 @@ async function handlePlayerCardCommand(message, targetUser = null) {
   if (frameBuffer) {
     payload.files = [new AttachmentBuilder(frameBuffer, { name: frameAttachmentName })];
   }
-  // Botão de desafio para duelo 1x1 (não aparece para o próprio perfil).
+  const profileButtons = [];
   if (selectedUser.id !== message.author?.id) {
-    payload.components = [new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`duelo-desafiar:${selectedUser.id}`)
-        .setLabel('⚔️ Desafiar para duelo 1x1')
-        .setStyle(ButtonStyle.Primary)
-    )];
+    profileButtons.push(new ButtonBuilder()
+      .setCustomId(`duelo-desafiar:${selectedUser.id}`)
+      .setLabel('⚔️ Desafiar para duelo 1x1')
+      .setStyle(ButtonStyle.Primary));
   }
+  profileButtons.push(new ButtonBuilder()
+    .setCustomId(`coaching-analysis:${selectedUser.id}`)
+    .setLabel('📊 Análise de evolução (privada)')
+    .setStyle(ButtonStyle.Secondary));
+  payload.components = [new ActionRowBuilder().addComponents(profileButtons)];
   await sendToMessageChannel(message, payload);
 }
 
@@ -1816,6 +1820,33 @@ async function handleTopConvitesCommand(message) {
   } catch (error) {
     console.error('[ERRO] !topconvites:', error);
     await replyToMessage(message, `❌ Erro ao listar ranking: \`${error.message}\``);
+  }
+}
+
+async function handleTopPalpitesCommand(message) {
+  try {
+    const { buildWeeklyPredictionRanking, getWeekLabel } = require('../services/palpitesRankingService');
+    const playerStats = await loadPlayerStats();
+    const top = buildWeeklyPredictionRanking(playerStats, new Date(), 10);
+    if (top.length === 0) {
+      return await replyToMessage(message, '🎯 Ainda não houve palpites encerrados nesta semana. O ranking atualiza quando as partidas são finalizadas.');
+    }
+    const lines = top.map((player) => {
+      const medal = player.position === 1 ? '👑 ' : '';
+      const points = player.pontosLiquidos > 0 ? `+${player.pontosLiquidos}` : String(player.pontosLiquidos);
+      return `${medal}<@${player.discordId}> — **${player.position}º colocado**\nTotal **${player.totalApostado} PDL usados** · **+${player.pontosGanhos} PDL** · **-${player.pontosPerdidos} pontos Custom** · líquido **${points}** · ${player.acertos}/${player.palpites} (${player.aproveitamento}%)`;
+    });
+    const { EmbedBuilder } = require('discord.js');
+    const embed = new EmbedBuilder()
+      .setColor(THEME?.RANK ?? '#FFD700')
+      .setTitle('🎯 Top palpiteiros da semana')
+      .setDescription(lines.join('\n'))
+      .setFooter({ text: `${FOOTER_PREFIX} • semana ${getWeekLabel()} • empate: maior total apostado • zera na segunda-feira` })
+      .setTimestamp();
+    await replyToMessage(message, { embeds: [embed] });
+  } catch (error) {
+    console.error('[ERRO] !toppalpites:', error);
+    await replyToMessage(message, `❌ Erro ao listar os palpiteiros: \`${error.message}\``);
   }
 }
 
@@ -2414,7 +2445,7 @@ function buildAjudaEmbed(page = 1) {
       .setTitle('📚 Guia de Comandos (2/2) — Ranking e extras')
       .setDescription('Ranking, clube VIP, salas temporárias e extras. Página 1 no `!ajuda`.')
       .addFields(
-        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite 1|2 [A|B|C]` • Sala A é o padrão quando omitida; aposta fixa de 10 pontos, acerto +10 líquidos, erro −10\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • Ranking dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!toprank` • Top 20 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
+        { name: '🏆 Ranking e pós-jogo', value: '`!roleta N A` • Sorteia na hora quem sai da sala A (N = 1–5)\n`!roletasair A` • Fica fora da próxima (sem sorteio nem subida)\n`!palpite 1|2 [A|B|C]` • Sala A é o padrão quando omitida; aposta fixa de 10 pontos, acerto +10 líquidos, erro −10\n`!toppalpites` • Ranking semanal de acertos e pontos líquidos (também aceita `!toppallpites`)\n`!perfil` • Seus Pontos Custom (base 1000) e Elo LoL; no perfil, use **Análise de evolução** para ver recomendações privadas\n`!placar` • Ranking CLASSIC geral (pontos custom, todos os elos)\n`!placar duelo` • Ranking dos duelos 1v1 (vitórias em duelo)\n`!placar tt` • TWISTED TREELINE 3x3 (antigo 3x3)\n`!toprank` • Top 20 (classic, duelo ou tt)\n`!topstreak` • Ranking Streak 🔥 (classic ou tt)\n`!toprankinfernal` • Quem mais pegou INFERNAL na temporada 🔥\n🗳️ Após a partida, vote no MVP no canal de destaques • 🔥 5 wins seguidas = cargo INFERNAL por 3 dias; 10 seguidas = 5 dias (+5 dias a cada 5 wins) • prioridade na espera + proteção na roleta na 1ª derrota da sequência (renova ao vencer)' },
         { name: '💎 Clube VIP', value: '`!clube` • Tiers, assinatura PIX e renovação -10%\n`!querolive` • Entrar/sair do ping 🔴 Ao Vivo\n`!live <link>` • Divulgar live Twitch/YouTube/Kick (Lendário 6h, Apoiador 24h)' },
         { name: '🔊 Salas temporárias (dono da sala)', value: 'Entre no ➕・criar-sala para ganhar sua sala\n`!salahub` • Lista as salas ativas\n`!sala` • Mostra sua sala • `!sala <nome>` renomeia\n`!convidar @u` • Chama alguém p/ sua sala\n`!salalock` • Tranca (`!salalock abrir` destranca)\n`!salalimit <0-99>` • Limite de usuários (0 = sem limite)\n`!salaexpulsar @u` • Remove alguém da sala\n`!limparvoz` • Apaga sua sala (dentro dela)' },
         { name: '🎁 Extras', value: '`!convite` • Seu link pessoal (traga gente e ganhe recompensas)\n`!topconvites` • Ranking de quem mais trouxe gente\n`!torneio` • Torneio CAPS ARENA — fase de pontos + final (entrar, lista, status, classificacao — staff: `!torneioon`/`!torneiooff`/`!torneio start`)\n`!tempo` • Seu tempo em call • `!topvoz` • Ranking de call\n`!palpite 1|2 [A|B|C]` • Sala A por padrão; acerto +10 líquidos, erro −10 • `!missoes` • Missões da semana\n`!duelo @u` • Desafio fixo de 30 PDL — quem matar primeiro vence (`!duelo aceitar`/`recusar`; staff declara com `!duelo vitoria @vitorioso @perdedor`) • `!duelo rank` • Top 20 dos duelos\n`!site` • Site oficial com ranking, partida ao vivo e destaques (tempo real)\n`!social` • Instagram, Twitch, TikTok e YouTube oficiais da CAPS ARENA\n🌅 Primeira vitória do dia vale +50% PDL (automático)\n`!regras` • Regulamento completo' },
@@ -2599,7 +2630,7 @@ async function handleDueloCommand(message, args = [], targetUserOverride = null)
       return await replyToMessage(message, `🏆 Resultado registrado: ${winner} matou primeiro e venceu o duelo contra ${loser}. **+${result.duel.pontos} PDL** para o vencedor e **-${result.duel.pontos} PDL** para o perdedor.`);
     }
 
-    // Rank do duelo: Top 20 de quem mais venceu duelos (mesma view do `!toprank duelo`).
+    // Rank do duelo: Top 10 de quem mais venceu duelos (mesma view do `!top10 duelo`).
     if (['rank', 'ranking', 'top', 'top10', 'topduelos'].includes(sub)) {
       return await handleTopTenCommand(message, ['duelo']);
     }
@@ -2628,7 +2659,7 @@ async function handleHelpCommand(message, page = 1) {
     const embed = buildAjudaEmbed(page);
   const sent = await sendToMessageChannel(message, { embeds: [embed] });
     if (!sent) {
-      await replyToMessage(message, '📚 Comandos: `!cadastrar Nick#TAG` • `!entrar` • `!entrar aram` • `!fila` • `!espera` • `!sair` • `!votar 1/2` • `!perfil` • `!placar` • `!toprank` • `!topstreak` • `!clube` • `!querolive` • `!live` • `!staff` • `!start` • `!vitoria` • `!temporadas`');
+      await replyToMessage(message, '📚 Comandos: `!cadastrar Nick#TAG` • `!entrar` • `!entrar aram` • `!fila` • `!espera` • `!sair` • `!votar 1/2` • `!perfil` • `!placar` • `!top10` • `!topstreak` • `!clube` • `!querolive` • `!live` • `!staff` • `!start` • `!vitoria` • `!temporadas`');
     }
   } catch (error) {
     console.error('[ERRO] !ajuda:', error);
@@ -3050,14 +3081,46 @@ async function handleVictoryCommand(message, args) {
   }
 }
 
-const FORCE_CORRECTION_WORDS = new Set(['forcar', 'forçar', 'force']);
+const FORCE_CORRECTION_WORDS = new Set(['forcar', 'force', 'forcado', 'forced', 'forc', 'f']);
+const FILLER_CORRECTION_WORDS = new Set(['equipe', 'time', 'team', 'sala', 'letra', 'lobby', 'da', 'do', 'de']);
+
+function normalizeVictoryCorrectionToken(arg) {
+  return String(arg || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+}
 
 function parseVictoryCorrectionArgs(args = []) {
-  const force = args.some((arg) => FORCE_CORRECTION_WORDS.has(String(arg).toLowerCase()));
-  const positional = args.filter((arg) => !FORCE_CORRECTION_WORDS.has(String(arg).toLowerCase()));
-  const winnerTeam = String(positional[0] || '');
-  const letter = String(positional[1] || '').toUpperCase();
-  if (!['1', '2'].includes(winnerTeam) || positional.length > 2) {
+  let force = false;
+  let winnerTeam = '';
+  let letter = '';
+  let positionalCount = 0;
+  for (const raw of Array.isArray(args) ? args : [args]) {
+    const token = normalizeVictoryCorrectionToken(raw);
+    if (!token) continue;
+    if (FORCE_CORRECTION_WORDS.has(token)) {
+      force = true;
+      continue;
+    }
+    if (FILLER_CORRECTION_WORDS.has(token)) continue;
+    const teamMatch = token.match(/^(?:(?:equipe|time|team|e|t))?([12])$/);
+    if (teamMatch) {
+      if (winnerTeam) return { ok: false, force };
+      winnerTeam = teamMatch[1];
+      positionalCount++;
+      continue;
+    }
+    if (/^[abc]$/.test(token)) {
+      if (letter) return { ok: false, force };
+      letter = token.toUpperCase();
+      positionalCount++;
+      continue;
+    }
+    return { ok: false, force };
+  }
+  if (!['1', '2'].includes(winnerTeam) || positionalCount > 2) {
     return { ok: false, force };
   }
   return { ok: true, force, winnerTeam, letter };
@@ -3073,23 +3136,34 @@ async function handleCorrectVictoryCommand(message, args = []) {
       return await replyToMessage(message, 'Use `!corrigirvitoria <1|2> [A|B|C] [forcar]` (ex.: `!corrigirvitoria 1 A forcar`).');
     }
     const { force, winnerTeam, letter: letterArg } = parsed;
+    const now = Date.now();
 
     const systemMeta = await loadSystemMeta();
     const recent = systemMeta?.recentVictory;
     const snapshot = recent?.correctionSnapshot;
     const finishedAtMs = new Date(recent?.finishedAt || '').getTime();
-    const expiredByWindow = !Number.isFinite(finishedAtMs) || Date.now() - finishedAtMs > VICTORY_CORRECTION_WINDOW_MS;
+    const expiredByWindow = !Number.isFinite(finishedAtMs) || now - finishedAtMs > VICTORY_CORRECTION_WINDOW_MS;
+    const forceWindowEnd = Number(snapshot?.forceExpiresAt)
+      || (Number.isFinite(finishedAtMs) ? finishedAtMs + VICTORY_CORRECTION_FORCE_WINDOW_MS : Number.NaN);
+    const forceExpired = !Number.isFinite(forceWindowEnd) || now > forceWindowEnd;
     if (!recent || recent.guildId !== message.guild.id ||
+        (letterArg && letterArg !== String(recent.letter || '').toUpperCase()) ||
         (!force && expiredByWindow) ||
-        (letterArg && letterArg !== String(recent.letter || '').toUpperCase())) {
+        (force && forceExpired)) {
       return await replyToMessage(message, force
-        ? '❌ Não encontrei o último resultado para forçar. Confira se ele ainda é a partida mais recente.'
-        : '❌ Não encontrei um resultado corrigível recente. A correção fica disponível por até 5 minutos após a última partida finalizada.');
+        ? '❌ Não encontrei o último resultado dentro do prazo para forçar (até 24h após a última partida). Confira se ele ainda é a partida mais recente.'
+        : '❌ Não encontrei um resultado corrigível recente. A correção fica disponível por até 5 minutos após a última partida finalizada (use `forcar` para corrigir em até 24h).');
     }
-    if (recent.correctedFromTeam || !snapshot || (!force && Date.now() > Number(snapshot.expiresAt || 0))) {
+    if (!snapshot || !snapshot.match) {
       return await replyToMessage(message, force
-        ? '❌ Este resultado já foi corrigido uma vez. Não dá para forçar outra correção.'
+        ? '❌ Este resultado não tem dados de restauração para forçar. Só é possível corrigir resultados registrados depois desta atualização.'
         : '❌ Este resultado não tem mais uma correção disponível. O comando só corrige uma vez e por até 5 minutos.');
+    }
+    if (recent.correctedFromTeam && !force) {
+      return await replyToMessage(message, '❌ Este resultado já foi corrigido. Para corrigir novamente, use `!corrigirvitoria <1|2> [letra] forcar` (disponível por até 24h).');
+    }
+    if (!force && now > Number(snapshot.expiresAt || 0)) {
+      return await replyToMessage(message, '❌ O prazo de 5 minutos para correção normal terminou. Use `forcar` para corrigir mesmo assim (até 24h após a partida).');
     }
     if (String(recent.winnerTeam) === winnerTeam) {
       return await replyToMessage(message, `ℹ️ A Equipe ${winnerTeam} já está registrada como vencedora.`);
@@ -3142,6 +3216,7 @@ async function handleCorrectVictoryCommand(message, args = []) {
     freshMeta.recentVictory = freshMeta.recentVictories[0] || null;
     currentMatchData.matches ||= {};
     currentMatchData.matches[recent.matchId] = {
+      active: true,
       match: cloneJson(snapshot.match),
       palpites: cloneJson(snapshot.palpites || {})
     };
@@ -3149,7 +3224,14 @@ async function handleCorrectVictoryCommand(message, args = []) {
     await saveSystemMeta(freshMeta);
     await saveCurrentMatch(currentMatchData);
 
-    message._isVictoryCorrection = { fromTeam: String(recent.winnerTeam), forced: force };
+    message._isVictoryCorrection = {
+      fromTeam: String(recent.winnerTeam),
+      forced: force,
+      byId: message.author?.id || null,
+      at: new Date().toISOString(),
+      matchId: recent.matchId,
+      history: Array.isArray(recent.correctionHistory) ? recent.correctionHistory : []
+    };
     await handleVictoryCommand(message, [winnerTeam, String(recent.letter || '')].filter(Boolean));
   } catch (error) {
     console.error('[ERRO] !corrigirvitoria:', error);
@@ -4045,7 +4127,7 @@ module.exports = {
   handleResultVoteButton, handleClubeCommand, handleClubeAdminCommand, handleClubeFixarCommand, handleQueroLiveCommand, handleLiveCommand,
   handleSocialCommand,
   handleSiteCommand,
-  handleConviteCommand, handleTopConvitesCommand, handleTorneioCommand, handleTempoCommand, handleTopVozCommand,
+  handleConviteCommand, handleTopConvitesCommand, handleTopPalpitesCommand, handleTorneioCommand, handleTempoCommand, handleTopVozCommand,
   handleAjudaFixarCommand, buildAjudaEmbed, buildTempoEmbed, normalizePresentearTier, handlePresentearCommand, handlePalpiteCommand,
   handleMissoesCommand, handleDueloCommand,
   handleRiotStatsCommand,

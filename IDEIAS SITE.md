@@ -36,9 +36,8 @@
 
 ## ⚔️ Bolão / palpites (recém-lançado — iterar com uso real)
 
-- [ ] **Ranking de apostadores** da temporada: acerto %, pontos ganhos/perdidos em palpites
-      (guardar resultado por palpite: hoje a liquidação credita, mas não guarda histórico por palpite
-      — exigiria nova coleção, ex. `betHistory`).
+- [x] **Ranking semanal de palpiteiros**: acertos, aproveitamento e pontos líquidos em `!toppalpites` e no site
+      (a semana inicia na segunda-feira, no fuso de São Paulo; resultados guardados no perfil do jogador)
 - [ ] **Palpite "margem de vitória"**: acertar o time E o placar aproximado (multiplcai o prêmio).
 - [ ] **Aviso no Discord quando alguém aposta pelo site**: post curto no canal de resultados
       ("Fulano apostou 12 pts no Time Azul pelo site") — engaja quem está só no Discord.

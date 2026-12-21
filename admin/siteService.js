@@ -278,7 +278,7 @@ function buildRanking(statsData, seasonMeta, seasonHistory = null) {
     total: cards.length,
     minGames: getMinGames(seasonMeta),
     podium: cards.slice(0, 3),
-    // Vitrine do site: 50 primeiros (3 do podio + 47 na lista).
+    // Vitrine do site: 50 primeiros (3 do pódio + 47 na lista).
     rest: cards.slice(3, 50),
     // Quem já jogou mas ainda não fechou o mínimo da temporada. Existe para o
     // site nunca ficar vazio no início da temporada (o reset é intencional).
@@ -780,16 +780,23 @@ async function getSiteViewModel(options = {}) {
   const dueloTop = buildDueloTop(systemMeta, statsData, seasonMeta);
   const convitesTop = buildConvitesTop(systemMeta, statsData);
   const temporada = buildTemporadaTop3(statsData, systemMeta, seasonMeta);
+  const { buildWeeklyPredictionRanking, getWeekLabel } = require('../services/palpitesRankingService');
+  const palpitesRanking = buildWeeklyPredictionRanking(statsData, new Date(), 10).map((player) => ({
+    ...player,
+    initials: getInitials(player.nickname),
+    hue: getAvatarHue(player.discordId),
+    avatarUrl: null
+  }));
 
   // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
   const avatarIds = [
-    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
+    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal, palpitesRanking]
       .flat(2)
       .map((entry) => entry?.discordId),
     ...playersAvatarCandidates(statsData, currentMatchData)
   ];
   const avatarMap = await getAvatarMap(avatarIds);
-  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
+  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal, palpitesRanking].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
 
@@ -881,6 +888,8 @@ async function getSiteViewModel(options = {}) {
     convitesTop,
     convitesMesLabel: monthLabelPT(),
     temporada,
+    palpitesRanking,
+    palpitesSemanaLabel: getWeekLabel(),
     session,
     oauthConfigured: Boolean(options.oauthConfigured),
     clube: {
@@ -1219,6 +1228,21 @@ async function searchProfile(query) {
     } catch { /* sem insights da Riot, segue com os dados CAPS */ }
   }
   return matches;
+}
+
+// Endpoint privado de coaching: compara somente o perfil Riot ligado ao
+// Discord autenticado. O PUUID e os jogos não são enviados ao navegador.
+async function getPlayerCoachingAnalysisForProfile(slug, discordId) {
+  const userId = String(discordId || '');
+  if (!/^\d{15,21}$/.test(userId)) return { status: 'forbidden' };
+  const statsData = await loadPlayerStatsWithSlugs();
+  const found = resolvePlayerBySlug(statsData, String(slug || '').toLowerCase());
+  if (!found) return { status: 'profile_not_found' };
+  if (String(found.player.discordId || '') !== userId) return { status: 'forbidden' };
+  if (!found.player.puuid) return { status: 'no_registered_riot_account' };
+  const riot = getRiotClient();
+  if (!riot?.getPlayerCoachingAnalysis) return { status: 'riot_unavailable', retryable: true };
+  return riot.getPlayerCoachingAnalysis(found.player.puuid);
 }
 
 // ─── Chrome comum, SEO e páginas reais ───
@@ -1863,6 +1887,7 @@ module.exports = {
   compareInfernalAchievements,
   searchPlayerProfiles,
   searchProfile,
+  getPlayerCoachingAnalysisForProfile,
   buildProfileEntry,
   serializeRiotInsights,
   buildOpGgLink,

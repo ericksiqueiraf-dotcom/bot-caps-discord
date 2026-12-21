@@ -12,6 +12,7 @@ const {
   getRankedPlayersByStreak
 } = require('../domain/ranking/playerStats');
 const { getRankedPlayersByDuel } = require('../domain/ranking/duelRanking');
+const { countMvpVotes, hasValidMvpVote } = require('../domain/mvp/vote');
 const { 
   loadQueue, saveQueue, loadSystemMeta, saveSystemMeta, 
   loadPlayerStats, savePlayerStats, loadSeasonMeta, 
@@ -405,9 +406,12 @@ function computeInfernalExpiry(streak, currentExpiresAt = null, now = Date.now()
   return getNextEightAmSaoPauloIso(new Date(now));
 }
 
-const MVP_VOTE_DURATION_MS = 2 * 60 * 1000;
+const MVP_VOTE_DURATION_MS = 5 * 60 * 1000;
+// Lembretes (tempo RESTANTE da votação) marcando só quem ainda não votou.
+const MVP_REMINDER_OFFSETS_MS = [2 * 60 * 1000, 30 * 1000];
 const pendingMvpVotes = new Map();
 const mvpVoteTimeouts = new Map();
+const mvpVoteReminderTimeouts = new Map();
 
 function getSeasonDisplayLabel(seasonMeta) {
   if (seasonMeta.phase === 'official') {
@@ -1555,14 +1559,6 @@ async function expireInfernalRolesIfDue(guild) {
   }
 }
 
-function countMvpVotes(session) {
-  const tallies = new Map();
-  for (const targetId of Object.values(session.votes || {})) {
-    tallies.set(targetId, (tallies.get(targetId) || 0) + 1);
-  }
-  return tallies;
-}
-
 function pickAutomaticMvp(session) {
   const candidates = (session.players || []).filter((player) => player.wasWinner);
   const pool = candidates.length > 0 ? candidates : (session.players || []);
@@ -1599,6 +1595,59 @@ function pickMvpWinner(session) {
   return best;
 }
 
+function clearMvpReminderTimeouts(voteId) {
+  const timeoutIds = mvpVoteReminderTimeouts.get(voteId) || [];
+  for (const timeoutId of timeoutIds) clearTimeout(timeoutId);
+  mvpVoteReminderTimeouts.delete(voteId);
+}
+
+function formatRemainingTime(ms) {
+  const seconds = Math.max(1, Math.ceil(Number(ms || 0) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`;
+}
+
+async function sendMvpReminder(voteId) {
+  const session = pendingMvpVotes.get(voteId);
+  if (!session || session.closed || Date.now() >= Number(session.expiresAt || 0)) return;
+
+  const nonVoters = (session.players || []).filter((player) => !hasValidMvpVote(session, player.discordId));
+  if (nonVoters.length === 0) return;
+
+  const guild = global.discordClient?.guilds.cache.get(session.guildId)
+    || await global.discordClient?.guilds.fetch(session.guildId).catch(() => null);
+  const channel = await guild?.channels.fetch(session.channelId).catch(() => null);
+  if (!channel?.isTextBased()) return;
+
+  const mentions = nonVoters.map((player) => `<@${player.discordId}>`).join(' ');
+  const remaining = Number(session.expiresAt || 0) - Date.now();
+  await channel.send({
+    content:
+      `⏰ **MVP da sala ${session.letter || 'A'}**: faltam **${formatRemainingTime(remaining)}**.\n` +
+      `Ainda sem voto: ${mentions}\n` +
+      'Quem não votar não consegue usar `!entrar` até a votação encerrar.',
+    allowedMentions: { parse: [], users: nonVoters.map((player) => String(player.discordId)) }
+  }).catch(() => null);
+}
+
+function scheduleMvpReminders(voteId, session) {
+  clearMvpReminderTimeouts(voteId);
+  const remaining = Number(session?.expiresAt || 0) - Date.now();
+  if (remaining <= 0) return;
+
+  const timeoutIds = [];
+  for (const offset of MVP_REMINDER_OFFSETS_MS) {
+    const delay = remaining - offset;
+    if (delay <= 0) continue;
+    const timeoutId = setTimeout(() => {
+      sendMvpReminder(voteId).catch((error) => console.error('[MVP] Falha no lembrete:', error?.message || error));
+    }, delay);
+    timeoutId.unref?.();
+    timeoutIds.push(timeoutId);
+  }
+  mvpVoteReminderTimeouts.set(voteId, timeoutIds);
+}
+
 async function persistPendingMvpVotes() {
   const systemMeta = (await loadSystemMeta()) || {};
   systemMeta.pendingMvpVotes = Object.fromEntries(pendingMvpVotes.entries());
@@ -1613,6 +1662,7 @@ async function finalizeMvpVote(voteId) {
 
   session.closed = true;
   pendingMvpVotes.set(voteId, session);
+  clearMvpReminderTimeouts(voteId);
   const timeoutId = mvpVoteTimeouts.get(voteId);
   if (timeoutId) {
     clearTimeout(timeoutId);
@@ -1752,7 +1802,8 @@ async function startMvpVote(guild, match, winners = [], losers = [], context = {
     .setTitle('Vote no MVP da partida')
     .setDescription(
       `Lobby **${match.letter || '?'}** • ${formatQueueMode(match.mode)} ${match.format || ''}\n` +
-      `Apenas quem jogou esta partida pode votar. Tempo: **2 minutos**.`
+      'Apenas quem jogou esta partida pode votar. Tempo: **5 minutos**.\n' +
+      '⚠️ Quem não votar em outro jogador não conseguirá usar `!entrar` até a votação encerrar.'
     )
     .setFooter({ text: `${FOOTER_PREFIX} • Votacao MVP` })
     .setTimestamp();
@@ -1762,6 +1813,30 @@ async function startMvpVote(guild, match, winners = [], losers = [], context = {
     components: [new ActionRowBuilder().addComponents(select)]
   });
 
+  const playerIds = session.players.map((player) => String(player.discordId));
+  const mentions = playerIds.map((id) => `<@${id}>`).join(' ');
+  await channel.send({
+    content:
+      `📣 ${mentions}\n` +
+      `Votem no **MVP da sala ${session.letter}**! Quem não votar não entra na próxima fila até a votação encerrar.`,
+    allowedMentions: { parse: [], users: playerIds }
+  }).catch(() => null);
+
+  // Aviso curto também no canal de texto da fila (a sala de espera é de voz,
+  // então o aviso vai para o canal onde os jogadores acompanham a fila).
+  const waitingTextChannelId = config.textChannels?.queueStatusChannelId;
+  if (waitingTextChannelId && String(waitingTextChannelId) !== String(channelId)) {
+    const waitingChannel = await guild.channels.fetch(waitingTextChannelId).catch(() => null);
+    if (waitingChannel?.isTextBased()) {
+      await waitingChannel.send({
+        content:
+          `📣 Partida da sala **${session.letter}** encerrada! ${mentions}\n` +
+          `Votem no MVP em <#${channelId}> para liberar o \`!entrar\`.`,
+        allowedMentions: { parse: [], users: playerIds }
+      }).catch(() => null);
+    }
+  }
+
   session.messageId = message.id;
   pendingMvpVotes.set(voteId, session);
   await persistPendingMvpVotes();
@@ -1770,6 +1845,7 @@ async function startMvpVote(guild, match, winners = [], losers = [], context = {
     finalizeMvpVote(voteId).catch((error) => console.error('[MVP] Falha ao encerrar votacao:', error));
   }, MVP_VOTE_DURATION_MS);
   mvpVoteTimeouts.set(voteId, timeoutId);
+  scheduleMvpReminders(voteId, session);
 }
 
 async function cancelMvpVotesForMatch(guild, match = {}, matchId = '') {
@@ -1783,6 +1859,7 @@ async function cancelMvpVotesForMatch(guild, match = {}, matchId = '') {
         (targetStartedAt && String(session.startedAt || '') !== targetStartedAt) ||
         session.closed) continue;
     session.closed = true;
+    clearMvpReminderTimeouts(voteId);
     const timeoutId = mvpVoteTimeouts.get(voteId);
     if (timeoutId) clearTimeout(timeoutId);
     mvpVoteTimeouts.delete(voteId);
@@ -1820,6 +1897,10 @@ async function handleMvpVoteInteraction(interaction) {
     await interaction.reply({ content: 'Jogador invalido.', ephemeral: true }).catch(() => null);
     return;
   }
+  if (String(selectedId) === String(interaction.user.id)) {
+    await interaction.reply({ content: 'Você não pode votar em si mesmo no MVP. Escolha outro jogador da partida.', ephemeral: true }).catch(() => null);
+    return;
+  }
 
   session.votes[interaction.user.id] = selectedId;
   pendingMvpVotes.set(voteId, session);
@@ -1853,6 +1934,7 @@ async function resumePendingMvpVotes() {
       finalizeMvpVote(voteId).catch((error) => console.error('[MVP] Falha ao encerrar votacao:', error));
     }, remaining);
     mvpVoteTimeouts.set(voteId, timeoutId);
+    scheduleMvpReminders(voteId, session);
   }
 }
 
@@ -3290,6 +3372,16 @@ async function sendMatchStartAnnouncement(guild, teams) {
   );
 }
 
+function describeVictoryCorrection(correction) {
+  if (!correction) return '';
+  const from = correction.fromTeam ? `Equipe ${correction.fromTeam}` : 'resultado anterior';
+  const to = correction.toTeam ? `Equipe ${correction.toTeam}` : 'novo resultado';
+  const forced = correction.forced ? ' (forçada)' : '';
+  const by = correction.byId ? ` • por <@${correction.byId}>` : '';
+  const at = correction.at ? ` • ${formatDateTimeForHistory(correction.at)}` : '';
+  return `**${from}** → **${to}**${forced}${by}${at}`;
+}
+
 async function postMatchHistoryLog(guild, payload) {
   const channelId = config.textChannels?.matchHistoryChannelId;
 
@@ -3303,24 +3395,32 @@ async function postMatchHistoryLog(guild, payload) {
     return;
   }
 
+  const correction = payload.correction || null;
+  const correctionLine = correction
+    ? `\n🔁 **Correção de resultado:** ${describeVictoryCorrection(correction)}`
+    : '';
   const summaryEmbed = new EmbedBuilder()
-    .setColor(payload.winningTeam === '1' ? THEME.SUCCESS : THEME.WARNING)
-    .setTitle('📋 Histórico de Partida')
+    .setColor(correction ? THEME.RANK : (payload.winningTeam === '1' ? THEME.SUCCESS : THEME.WARNING))
+    .setTitle(correction ? '📋 Histórico de Partida — 🔁 Resultado corrigido' : '📋 Histórico de Partida')
     .setDescription(
-      `**${payload.modeLabel} ${payload.formatLabel}** | Lobby **${payload.letter}**\nVencedor: **Equipe ${payload.winningTeam}**\nPeríodo: **${payload.periodLabel}**`
+      `**${payload.modeLabel} ${payload.formatLabel}** | Lobby **${payload.letter}**\nVencedor: **Equipe ${payload.winningTeam}**\nPeríodo: **${payload.periodLabel}**${correctionLine}`
     )
     .addFields(
       { name: 'Início', value: `\`${formatDateTimeForHistory(payload.startedAt)}\``, inline: true },
       { name: 'Fim', value: `\`${formatDateTimeForHistory(payload.finishedAt)}\``, inline: true },
-      { name: 'Diferença MMR', value: `\`${payload.initialDifference}\``, inline: true }
+      { name: 'Diferença MMR', value: `\`${payload.initialDifference}\``, inline: true },
+      ...(correction
+        ? [{ name: '🔁 Correção', value: describeVictoryCorrection(correction), inline: false }]
+        : [])
     )
-    .setFooter({ text: `${FOOTER_PREFIX} • Histórico` })
+    .setFooter({ text: `${FOOTER_PREFIX} • Histórico${correction ? ' • Corrigido' : ''}` })
     .setTimestamp(new Date(payload.finishedAt));
 
   const detailEmbed = new EmbedBuilder()
-    .setColor(THEME.INFO)
-    .setTitle('⭐ Jogadores e Variação de Rank')
-    .setFooter({ text: `${FOOTER_PREFIX} • Detalhes` })
+    .setColor(correction ? THEME.RANK : THEME.INFO)
+    .setTitle(correction ? '⭐ Jogadores e Variação de Rank — 🔁 Corrigido' : '⭐ Jogadores e Variação de Rank')
+    .setDescription(correction ? `🔁 ${describeVictoryCorrection(correction)}` : null)
+    .setFooter({ text: `${FOOTER_PREFIX} • Detalhes${correction ? ' • Corrigido' : ''}` })
     .setTimestamp(new Date(payload.finishedAt));
 
   const winnerEntries = payload.winners.map((player, index) => {
@@ -4069,30 +4169,40 @@ function buildTopInfernalEmbed(statsData, seasonMeta) {
 }
 
 // ─── Task 6.1: buildPlayerMatchLogEmbed ──────────────────────────────────────
-function buildPlayerMatchLogEmbed(player, delta, match) {
+function buildPlayerMatchLogEmbed(player, delta, match, options = {}) {
   const normalizedResult = String(delta.result || '').toLowerCase();
   const isWin = normalizedResult === 'vitoria';
-  const color = isWin ? THEME.SUCCESS : THEME.ERROR;
+  const correction = options.correction || null;
+  const color = correction ? THEME.RANK : (isWin ? THEME.SUCCESS : THEME.ERROR);
   const resultLabel = isWin ? '✅ Vitória' : '❌ Derrota';
   const modeLabel = getStatsBucketLabel(match.mode, match.format);
   const timestamp = formatDateTimeForHistory(match.finishedAt || new Date().toISOString());
+  const fields = [];
+  if (correction) {
+    fields.push({
+      name: '🔁 Correção de resultado',
+      value: describeVictoryCorrection(correction),
+      inline: false
+    });
+  }
+  fields.push(
+    { name: 'Resultado', value: resultLabel, inline: true },
+    { name: 'Modo', value: modeLabel, inline: true },
+    { name: 'Lobby', value: `\`${match.letter || '?'}\``, inline: true },
+    { name: 'MMR Antes', value: `\`${delta.mmrBefore}\``, inline: true },
+    { name: 'MMR Depois', value: `\`${delta.mmrAfter}\``, inline: true },
+    { name: 'Variação', value: `\`${delta.mmrAfter - delta.mmrBefore >= 0 ? '+' : ''}${delta.mmrAfter - delta.mmrBefore}\``, inline: true },
+    { name: 'Recorde W/D', value: `\`${delta.customWins}V / ${delta.customLosses}D\``, inline: true },
+    { name: '🔥 Streak', value: `\`${delta.winStreak}\``, inline: true },
+    { name: '🕐 Data/Hora', value: `\`${timestamp}\``, inline: true }
+  );
 
   return new EmbedBuilder()
     .setColor(color)
-    .setTitle(`📋 Log de Partida — ${modeLabel}`)
+    .setTitle(`📋 Log de Partida — ${modeLabel}${correction ? ' • 🔁 CORRIGIDO' : ''}`)
     .setDescription(`<@${player.discordId}> | \`${player.nickname}\``)
-    .addFields(
-      { name: 'Resultado', value: resultLabel, inline: true },
-      { name: 'Modo', value: modeLabel, inline: true },
-      { name: 'Lobby', value: `\`${match.letter || '?'}\``, inline: true },
-      { name: 'MMR Antes', value: `\`${delta.mmrBefore}\``, inline: true },
-      { name: 'MMR Depois', value: `\`${delta.mmrAfter}\``, inline: true },
-      { name: 'Variação', value: `\`${delta.mmrAfter - delta.mmrBefore >= 0 ? '+' : ''}${delta.mmrAfter - delta.mmrBefore}\``, inline: true },
-      { name: 'Recorde W/D', value: `\`${delta.customWins}V / ${delta.customLosses}D\``, inline: true },
-      { name: '🔥 Streak', value: `\`${delta.winStreak}\``, inline: true },
-      { name: '🕐 Data/Hora', value: `\`${timestamp}\``, inline: true }
-    )
-    .setFooter({ text: `${FOOTER_PREFIX} • Player Log` })
+    .addFields(fields)
+    .setFooter({ text: `${FOOTER_PREFIX} • Player Log${correction ? ' • Corrigido' : ''}` })
     .setTimestamp();
 }
 
@@ -4198,10 +4308,10 @@ async function postPlayerLogs(guild, matchResult, statsData) {
   const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (!channel || !channel.isTextBased()) return;
 
-  const { match, playerDeltas } = matchResult;
+  const { match, playerDeltas, correction } = matchResult;
   for (const [discordId, delta] of Object.entries(playerDeltas)) {
     const player = { discordId, nickname: delta.nickname || discordId };
-    const embed = buildPlayerMatchLogEmbed(player, delta, match);
+    const embed = buildPlayerMatchLogEmbed(player, delta, match, { correction });
     await channel.send({ embeds: [embed] }).catch(() => null);
   }
 }

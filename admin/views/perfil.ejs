@@ -142,6 +142,20 @@
           </section>
         </div>
 
+        <section class="perfil-bloco perfil-coaching" aria-labelledby="perfil-coaching-title">
+          <h2 id="perfil-coaching-title">Plano de evolução</h2>
+          <% if (session.logged && String(session.id) === String(player.discordId)) { %>
+            <p>Compare até 20 partidas ranqueadas deste patch com a referência anônima Mestre+ do BR. O relatório é privado e só você pode abri-lo.</p>
+            <button id="perfil-coaching-button" class="btn btn-primary" type="button">📊 Gerar minha análise</button>
+            <div id="perfil-coaching-result" class="perfil-coaching-result" aria-live="polite"></div>
+          <% } else if (session.logged) { %>
+            <p>A análise privada só fica disponível quando você entra com o Discord vinculado a este perfil.</p>
+          <% } else { %>
+            <p>Entre com o Discord vinculado a este perfil para ver uma análise privada das suas partidas ranqueadas.</p>
+            <a class="btn btn-primary btn-sm" href="/login?returnTo=<%= encodeURIComponent('/jogador/' + slug) %>">Entrar com Discord</a>
+          <% } %>
+        </section>
+
         <% if (!supporterTier) { %>
           <aside class="perfil-clube">
             <div>
@@ -186,6 +200,7 @@
             <%= site.name %>
           </span>
           <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
+          <small class="riot-disclaimer">CAPS ARENA não é endossada pela Riot Games e não representa as opiniões da Riot Games ou de pessoas oficialmente envolvidas em seus produtos. Riot Games e propriedades associadas são marcas registradas.</small>
         </div>
       </footer>
     </div>
@@ -241,5 +256,69 @@
           .catch(function () { alvo.remove(); });
       })();
     </script>
+    <% if (session.logged && String(session.id) === String(player.discordId)) { %>
+    <script>
+      (function () {
+        var button = document.getElementById('perfil-coaching-button');
+        var result = document.getElementById('perfil-coaching-result');
+        if (!button || !result) return;
+        function esc(value) {
+          var node = document.createElement('span');
+          node.textContent = value == null ? '' : String(value);
+          return node.innerHTML;
+        }
+        function render(report) {
+          var statusText = {
+            insufficient_player_matches: 'Há ' + (report.playerGames || 0) + ' partidas ranqueadas deste patch; são necessárias pelo menos ' + (report.requiredGames || 10) + '.',
+            insufficient_lane_matches: 'Há ' + (report.laneGames || 0) + ' partidas na sua rota favorita neste patch; são necessárias pelo menos ' + (report.requiredGames || 10) + '.',
+            lane_unavailable: 'Não consegui identificar sua rota principal nas partidas recentes.',
+            benchmark_insufficient: 'A referência Mestre+ desta rota/campeão ainda tem poucos dados. Tente novamente após a próxima atualização.',
+            benchmark_refreshing: 'A referência Mestre+ do patch ' + esc(report.patch || 'atual') + ' está sendo montada. Tente novamente em alguns minutos.',
+            riot_unavailable: 'A API da Riot está temporariamente indisponível. Tente novamente mais tarde.',
+            no_registered_riot_account: 'Não encontrei uma conta Riot vinculada a este perfil.'
+          };
+          if (!report || report.status !== 'ready') {
+            result.innerHTML = '<p>' + (statusText[report && report.status] || 'Não consegui montar a análise neste momento.') + '</p>';
+            return;
+          }
+          var html = '<p><b>' + esc(report.laneLabel) + ' · ' + esc(report.championName) + '</b> — ' + esc(report.comparisonLabel) + ', patch ' + esc(report.patch) + '.</p>';
+          html += '<p>Sua amostra: <b>' + report.playerGames + '</b> partidas. Referência: <b>' + report.benchmarkGames + '</b> partidas de <b>' + report.benchmarkPlayers + '</b> jogadores Mestre+ · confiança ' + esc(report.confidence) + '.</p>';
+          html += '<h3>Métricas por partida</h3><ul>';
+          (report.metrics || []).forEach(function (metric) {
+            html += '<li><b>' + esc(metric.label) + ':</b> ' + esc(metric.formattedValue) + ' · intervalo Mestre+ P25–P75: ' + esc(metric.formattedP25) + '–' + esc(metric.formattedP75) + ' · percentil ' + esc(metric.percentile) + '</li>';
+          });
+          html += '</ul>';
+          if (report.noClearRecommendations) {
+            html += '<p><b>Sem lacuna clara nesta amostra.</b> Nenhuma métrica analisada ficou abaixo da faixa de referência.</p>';
+          } else {
+            html += '<h3>Focos sugeridos</h3><ol>';
+            (report.recommendations || []).forEach(function (advice) {
+              html += '<li><b>' + esc(advice.label) + '</b> (P' + esc(advice.percentile) + ')<br><b>Ranqueadas:</b> ' + esc(advice.ranked) + '<br><b>Praticar nas personalizadas:</b> ' + esc(advice.custom) + '</li>';
+            });
+            html += '</ol>';
+          }
+          html += '<p class="perfil-coaching-note">Tendências estatísticas, não revisão de replay ou avaliação de jogadas específicas.</p>';
+          result.innerHTML = html;
+        }
+        button.addEventListener('click', function () {
+          button.disabled = true;
+          result.innerHTML = '<p>Carregando suas partidas e comparando métricas…</p>';
+          fetch('/api/player-coaching?slug=' + encodeURIComponent('<%= slug %>'), { cache: 'no-store', credentials: 'same-origin' })
+            .then(function (response) {
+              return response.json().then(function (data) {
+                if (response.status === 401) throw new Error('Sua sessão expirou. Entre novamente com Discord.');
+                if (response.status === 403) throw new Error('A sessão atual não corresponde ao dono deste perfil.');
+                if (response.status === 429) throw new Error('Aguarde alguns segundos antes de pedir outra análise.');
+                if (!response.ok || !data.ok) throw new Error('Não consegui gerar a análise agora. Tente novamente mais tarde.');
+                return data.report;
+              });
+            })
+            .then(render)
+            .catch(function (error) { result.innerHTML = '<p>' + esc(error.message) + '</p>'; })
+            .finally(function () { button.disabled = false; });
+        });
+      })();
+    </script>
+    <% } %>
   </body>
 </html>

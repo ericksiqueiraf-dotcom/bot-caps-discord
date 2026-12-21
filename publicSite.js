@@ -106,6 +106,16 @@ function enrichPage(viewModel, service, baseUrl, canonicalPath, ogImagePath) {
 
 const RATE_LIMIT_PALPITE = new Map(); // discordId -> timestamp da última aposta
 const RATE_LIMIT_MS = 5000;
+const RATE_LIMIT_COACHING = new Map(); // discordId -> timestamp da última análise
+const RATE_LIMIT_COACHING_MS = 10000;
+
+function safeReturnPath(value, fallback = '/#ao-vivo') {
+  const candidate = String(value || '');
+  if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\') || /[\r\n]/.test(candidate)) {
+    return fallback;
+  }
+  return candidate;
+}
 
 function createApp(service = defaultService) {
   const app = express();
@@ -213,7 +223,11 @@ function createApp(service = defaultService) {
     }
     const state = crypto.randomBytes(16).toString('hex');
     const secure = req.secure ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure}`);
+    const returnTo = safeReturnPath(req.query.returnTo);
+    res.setHeader('Set-Cookie', [
+      `oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure}`,
+      `oauth_return=${encodeURIComponent(returnTo)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure}`
+    ]);
     const redirectUri = `${req.protocol}://${req.get('host')}/callback`;
     const url = 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
       client_id: OAUTH.clientId,
@@ -260,8 +274,16 @@ function createApp(service = defaultService) {
         username: me.global_name || me.username || 'Jogador',
         exp: Date.now() + SESSAO_TTL_MS
       };
-      res.setHeader('Set-Cookie', cookieSessao(payload, req));
-      res.redirect('/#ao-vivo');
+      const returnCookie = (cookies.match(/(?:^|;\s*)oauth_return=([^;]+)/) || [])[1];
+      let returnTo = '/#ao-vivo';
+      try { returnTo = safeReturnPath(decodeURIComponent(returnCookie || ''), returnTo); } catch { /* usa destino padrão */ }
+      const secure = req.secure ? '; Secure' : '';
+      res.setHeader('Set-Cookie', [
+        cookieSessao(payload, req),
+        `oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
+        `oauth_return=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`
+      ]);
+      res.redirect(returnTo);
     } catch (error) {
       console.error('[SITE] falha no login:', error.message);
       res.status(502).type('text/plain').send('Falhou o login com o Discord. Tente de novo.');
@@ -272,6 +294,33 @@ function createApp(service = defaultService) {
     const secure = req.secure ? '; Secure' : '';
     res.setHeader('Set-Cookie', `site_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
     res.redirect('/');
+  });
+
+  // Relatório de coaching privado: só a sessão do dono do perfil pode recebê-lo.
+  app.get('/api/player-coaching', async (req, res) => {
+    const session = getSessao(req);
+    if (!session) return res.status(401).json({ ok: false, status: 'not_logged_in' });
+    const now = Date.now();
+    const lastRequest = RATE_LIMIT_COACHING.get(String(session.id)) || 0;
+    if (now - lastRequest < RATE_LIMIT_COACHING_MS) {
+      return res.status(429).json({ ok: false, status: 'rate_limited', retryAfterMs: RATE_LIMIT_COACHING_MS - (now - lastRequest) });
+    }
+    RATE_LIMIT_COACHING.set(String(session.id), now);
+    try {
+      const result = await comTimeout(
+        service.getPlayerCoachingAnalysisForProfile(String(req.query.slug || ''), String(session.id)),
+        60000,
+        'timeout_coaching'
+      );
+      if (result.status === 'forbidden') return res.status(403).json({ ok: false, status: 'forbidden' });
+      if (result.status === 'profile_not_found') return res.status(404).json({ ok: false, status: 'profile_not_found' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ ok: true, report: result });
+    } catch (error) {
+      console.warn('[SITE] erro na análise de evolução:', error.message);
+      const status = error.message === 'timeout_coaching' ? 503 : 500;
+      return res.status(status).json({ ok: false, status: 'temporarily_unavailable' });
+    }
   });
 
   // ─── Palpite (única escrita do site, autenticada) ───

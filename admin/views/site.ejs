@@ -49,6 +49,7 @@
         <div class="nav-links">
           <a href="#ao-vivo">Ao vivo</a>
           <a href="#classificacao">Classificação</a>
+          <a href="#palpiteiros">Palpiteiros</a>
           <a href="#rivalidades">Rivalidades</a>
           <a href="#destaques">Destaques</a>
           <a href="#partidas">Partidas</a>
@@ -531,6 +532,35 @@
         </div>
       </section>
 
+      <section id="palpiteiros" class="section section-dark">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="section-eyebrow"><span>🎯</span> Bolão da Arena</div>
+            <h2 class="section-title">Palpiteiros da semana</h2>
+            <p class="section-copy">Ranking por pontos líquidos nos palpites encerrados. Semana de <%= palpitesSemanaLabel %>; renova toda segunda-feira.</p>
+          </div>
+          <% if (palpitesRanking.length === 0) { %>
+            <p class="empty-state">Ainda não há palpites encerrados nesta semana. O ranking aparece quando uma partida com apostas é finalizada.</p>
+          <% } else { %>
+            <div class="rank-list">
+              <% palpitesRanking.forEach((player) => { %>
+                <div class="rank-row">
+                  <span class="rank-pos"><%= player.position === 1 ? '👑' : String(player.position).padStart(2, '0') %></span>
+                  <%- include('avatar', { player, cls: '' }) %>
+                  <span class="rank-name">
+                    <b><%= player.shortName %> — <%= player.position %>º colocado</b>
+                    <small>Total <%= player.totalApostado %> PDL usados · +<%= player.pontosGanhos %> PDL · −<%= player.pontosPerdidos %> pontos Custom</small>
+                    <small><%= player.acertos %> acerto(s) · <%= player.erros %> erro(s) · <%= player.aproveitamento %>% · desempate pelo total apostado</small>
+                  </span>
+                  <span class="rank-points"><b><%= player.pontosLiquidos > 0 ? '+' : '' %><%= player.pontosLiquidos %></b><small>pontos líquidos</small></span>
+                </div>
+              <% }) %>
+            </div>
+          <% } %>
+          <p class="palpite-ranking-comando">No Discord: <code>!toppalpites</code></p>
+        </div>
+      </section>
+
       <section id="rivalidades" class="section section-dark">
         <div class="wrap">
           <div class="section-head">
@@ -855,13 +885,20 @@
             <a href="#classificacao">Ranking</a>
           </nav>
           <span>© <%= new Date().getFullYear() %> <%= site.name %>. Todos os direitos reservados.</span>
-          <span class="footer-refresh">Atualização automática pausa enquanto você navega ou consulta um perfil</span>
+          <small class="riot-disclaimer">CAPS ARENA não é endossada pela Riot Games e não representa as opiniões da Riot Games ou de pessoas oficialmente envolvidas em seus produtos. Riot Games e propriedades associadas são marcas registradas.</small>
+          <span class="footer-refresh">Atualiza os dados a cada 30s e mantém sua posição na página</span>
         </div>
       </footer>
     </div>
     <script>
       // Auto-refresh: não interrompe navegação, formulários ou consultas de perfil.
       (function () {
+        var scrollKey = 'caps-site-scroll-restore';
+        var savedScroll = sessionStorage.getItem(scrollKey);
+        if (savedScroll !== null) {
+          sessionStorage.removeItem(scrollKey);
+          requestAnimationFrame(function () { window.scrollTo(0, Number(savedScroll) || 0); });
+        }
         var mvpList = document.getElementById('mvp-spotlight-list');
         var mvpEmpty = document.getElementById('mvp-spotlight-empty');
         var mvpHeading = document.querySelector('#mvp-recente .section-title');
@@ -930,12 +967,15 @@
           var resultadoPerfil = document.getElementById('perfil-resultado');
           var campoAtivo = document.activeElement && document.activeElement.matches('input, textarea, select, [contenteditable="true"]');
           var consultandoPerfil = resultadoPerfil && resultadoPerfil.childElementCount > 0;
-          return window.scrollY <= 80 && !campoAtivo && !consultandoPerfil;
+          return !campoAtivo && !consultandoPerfil;
         }
 
         function atualizarSeSeguro() {
           if (document.visibilityState !== 'visible' || Date.now() - ultimoRefresh <= INTERVALO_MS) return;
-          if (podeAtualizar()) location.reload();
+          if (podeAtualizar()) {
+            sessionStorage.setItem(scrollKey, String(window.scrollY));
+            location.reload();
+          }
           else ultimoRefresh = Date.now();
         }
 

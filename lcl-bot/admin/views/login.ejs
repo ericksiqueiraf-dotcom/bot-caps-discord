@@ -3,7 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Entrar · Caps Bot Admin</title>
+    <meta name="color-scheme" content="dark light" />
+    <title>Entrar · CAPS ARENA Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/static/styles.css" />
     <script>
       try {
@@ -16,21 +23,50 @@
   <body>
     <div class="page-shell login-shell">
       <section class="panel login-panel">
-        <p class="eyebrow">Dashboard</p>
-        <h1>Caps Bot Admin</h1>
+        <div class="login-brand">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-text">
+            <strong>CAPS ARENA</strong>
+            <small>Painel administrativo</small>
+          </span>
+        </div>
+
+        <h1>Entrar</h1>
+        <p class="login-sub">Acesso restrito à equipe do servidor.</p>
+
         <% if (flash.error) { %><div class="flash flash-error"><%= flash.error %></div><% } %>
+
         <form method="post" action="/login" class="login-form">
           <label>Usuário
-            <input type="text" name="username" autocomplete="username" required />
+            <input
+              type="text"
+              name="username"
+              autocomplete="username"
+              placeholder="seu usuário"
+              required
+              autofocus
+            />
           </label>
           <label>Senha
-            <input type="password" name="password" autocomplete="current-password" required />
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              required
+            />
           </label>
           <div class="action-row">
-            <button type="submit">Entrar</button>
+            <button type="submit">Entrar no painel</button>
           </div>
         </form>
-        <p class="helper-text">Sem usuário? O dono cria com <code>node admin/create-admin.js &lt;usuario&gt; [admin|viewer]</code> no servidor do bot.</p>
+
+        <p class="helper-text">
+          Sem usuário? O dono cria com
+          <code>node admin/create-admin.js &lt;usuario&gt; [admin|viewer]</code>
+          no servidor do bot.
+        </p>
+        <p class="login-foot">CAPS ARENA · acesso restrito</p>
       </section>
     </div>
   </body>

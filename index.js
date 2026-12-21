@@ -22,6 +22,7 @@ const config = require('./config.json');
 const { createVipPixPayment, getClubeTierConfig, recordPendingPayment, startVipPaymentPoller } = require('./services/clubePaymentsService');
 const { createRiotService } = require('./services/riotService');
 const { createRiotTournamentService } = require('./services/riotTournamentService');
+const { handlePlayerCoachingButton } = require('./commands/handlers/playerCoachingCommandHandlers');
 const { startSextaScheduler, startLclScheduler, startTorneioScheduler } = require('./services/eventoService');
 const { startSocialScheduler } = require('./services/socialService');
 const { startBackupScheduler } = require('./services/backupService');
@@ -413,6 +414,21 @@ const riotTournamentService = createRiotTournamentService({
 global.discordClient = client;
 global.riotService = riotService;
 global.riotTournamentService = riotTournamentService;
+
+// Atualiza a referência agregada fora do caminho dos comandos. O snapshot é
+// compartilhado com o site pelo Mongo e renovado a cada 6 horas/patch.
+const coachingBenchmarkWarmup = setTimeout(() => {
+  riotService.refreshCoachingBenchmark().catch((error) => {
+    console.warn('[COACHING] Não consegui aquecer a referência Mestre+:', error.message);
+  });
+}, 30000);
+coachingBenchmarkWarmup.unref?.();
+const coachingBenchmarkRefreshTimer = setInterval(() => {
+  riotService.refreshCoachingBenchmark().catch((error) => {
+    console.warn('[COACHING] Não consegui renovar a referência Mestre+:', error.message);
+  });
+}, 6 * 60 * 60 * 1000);
+coachingBenchmarkRefreshTimer.unref?.();
 
 const {
   getSeasonDisplayLabel,
@@ -822,6 +838,10 @@ async function processCommand(message, rawContent) {
       case 'topconvites':
         await handlers.handleTopConvitesCommand(message);
         break;
+      case 'toppalpites':
+      case 'toppallpites':
+        await handlers.handleTopPalpitesCommand(message);
+        break;
       case 'tempo':
         await handlers.handleTempoCommand(message);
         break;
@@ -1005,9 +1025,8 @@ async function processCommand(message, rawContent) {
         await handlers.handleVictoryCommand(message, args);
         break;
       case 'corrigirvitoria':
-        await handlers.handleCorrectVictoryCommand(message, args);
-        break;
-      case 'corrigervitoria': // Alias legado; a grafia correta é corrigirvitoria.
+      case 'corrigevitoria':
+      case 'corrigervitoria': // Aliases de digitação; a grafia oficial é corrigirvitoria.
         await handlers.handleCorrectVictoryCommand(message, args);
         break;
       case 'caiu':
@@ -1102,6 +1121,12 @@ client.on('interactionCreate', async (interaction) => {
 
   if (interaction.isButton()) {
     try {
+      if (String(interaction.customId || '').startsWith('coaching-analysis:')) {
+        const targetId = String(interaction.customId).slice('coaching-analysis:'.length);
+        await handlePlayerCoachingButton(interaction, targetId);
+        return;
+      }
+
       if (interaction.customId === ONBOARDING_BUTTON_IDS.LOL_PLAYER || interaction.customId === ONBOARDING_BUTTON_IDS.QUICK_START) {
         const modal = new ModalBuilder()
           .setCustomId(ONBOARDING_MODAL_ID)

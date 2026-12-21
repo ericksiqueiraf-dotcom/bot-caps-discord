@@ -1,5 +1,13 @@
 const axios = require('axios');
 const { convertRankToMmr } = require('../domain/ranking/riotRankMmr');
+const {
+  RANKED_SOLO_QUEUE_ID,
+  normalizePatch,
+  laneOf,
+  participantMetrics,
+  analyzePlayerCoaching
+} = require('./playerCoachingAnalysis');
+const { loadCoachingBenchmark, saveCoachingBenchmark } = require('./dataService');
 
 const DEFAULT_REGION = 'br1';
 const REGIONAL_ROUTING = {
@@ -38,6 +46,21 @@ function setCachedProfile(puuid, data) {
 const matchInsightsCache = new Map();
 const MATCH_INSIGHTS_TTL_MS = 30 * 60 * 1000; // 30 minutos
 const MATCH_INSIGHTS_COUNT = 10; // partidas analisadas por consulta
+const COACHING_MATCH_COUNT = 20;
+const COACHING_MATCH_SCAN_LIMIT = 60;
+const BENCHMARK_TTL_MS = 6 * 60 * 60 * 1000;
+// Limita cada atualização a uma amostra pequena para caber no orçamento de
+// chamadas da Riot; grupos que não atingirem os mínimos não geram comparação.
+const BENCHMARK_PER_TIER = Object.freeze({ MASTER: 10, GRANDMASTER: 5, CHALLENGER: 5 });
+const BENCHMARK_GAMES_PER_PLAYER = 10;
+const BENCHMARK_MATCH_DETAIL_LIMIT = 40;
+const RIOT_REQUEST_CONCURRENCY = 5;
+const coachingMatchCache = new Map();
+const coachingAnalysisInflight = new Map();
+const coachingBenchmarkCache = new Map();
+const coachingBenchmarkRefreshes = new Map();
+let currentPatchCache = null;
+let currentPatchCacheUntil = 0;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 const LANE_LABELS = {
@@ -252,7 +275,22 @@ function countPlayerGroupsPresent(participants, playerGroups) {
   return count;
 }
 
-function createRiotService(apiKey, region = DEFAULT_REGION) {
+async function mapWithConcurrency(items, concurrency, worker) {
+  const values = Array.isArray(items) ? items : [];
+  const results = new Array(values.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(values.length, Math.max(1, concurrency)) }, async () => {
+    while (cursor < values.length) {
+      const index = cursor++;
+      try { results[index] = await worker(values[index], index); }
+      catch (error) { results[index] = { error }; }
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function createRiotService(apiKey, region = DEFAULT_REGION, options = {}) {
   if (!apiKey) {
     throw new Error('RIOT_API_KEY nao foi configurada no arquivo .env.');
   }
@@ -264,13 +302,13 @@ function createRiotService(apiKey, region = DEFAULT_REGION) {
     throw new Error(`Regiao invalida: ${region}`);
   }
 
-  const platformClient = axios.create({
+  const platformClient = options.platformClient || axios.create({
     baseURL: `https://${normalizedRegion}.api.riotgames.com`,
     headers: { 'X-Riot-Token': apiKey },
     timeout: 10000
   });
 
-  const regionalClient = axios.create({
+  const regionalClient = options.regionalClient || axios.create({
     baseURL: `https://${regionalRouting}.api.riotgames.com`,
     headers: { 'X-Riot-Token': apiKey },
     timeout: 10000
@@ -304,16 +342,245 @@ function createRiotService(apiKey, region = DEFAULT_REGION) {
       }
 
       if (error.response?.status === 403) {
-        throw new Error('A chave da Riot API esta invalida ou expirou. Contate o administrador.');
+        const authError = new Error('A chave da Riot API esta invalida ou expirou. Contate o administrador.');
+        authError.code = 'AUTH_FAILED';
+        throw authError;
       }
 
       if (error.response?.status === 429) {
-        throw new Error('Limite de requisicoes atingido. Tente novamente em 2 minutos.');
+        const rateError = new Error('Limite de requisicoes atingido. Tente novamente em 2 minutos.');
+        rateError.code = 'RATE_LIMITED';
+        throw rateError;
       }
 
       const riotMessage = error.response?.data?.status?.message;
       throw new Error(riotMessage || 'Falha de comunicacao com a Riot API.');
     }
+  }
+
+  async function getCurrentPatch() {
+    if (currentPatchCache && Date.now() < currentPatchCacheUntil) return currentPatchCache;
+    const fetchVersions = options.fetchVersions || (() => axios.get(
+      'https://ddragon.leagueoflegends.com/api/versions.json', { timeout: 10000 }
+    ));
+    const response = await fetchVersions();
+    const patch = normalizePatch(Array.isArray(response.data) ? response.data[0] : null);
+    if (!patch) throw new Error('Não consegui identificar o patch atual da Riot.');
+    currentPatchCache = patch;
+    currentPatchCacheUntil = Date.now() + 60 * 60 * 1000;
+    return patch;
+  }
+
+  async function fetchRankedMatchesForCoaching(puuid, patch) {
+    const cacheKey = `${puuid}:${patch}`;
+    const cached = coachingMatchCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.matches;
+
+    const response = await request(() => regionalClient.get(
+      `/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids`,
+      { params: { queue: RANKED_SOLO_QUEUE_ID, start: 0, count: COACHING_MATCH_SCAN_LIMIT } }
+    ), 'Histórico ranqueado para análise');
+    const ids = Array.isArray(response.data) ? response.data : [];
+    const matches = [];
+
+    for (let start = 0; start < ids.length && matches.length < COACHING_MATCH_COUNT; start += RIOT_REQUEST_CONCURRENCY) {
+      const batch = ids.slice(start, start + RIOT_REQUEST_CONCURRENCY);
+      const details = await mapWithConcurrency(batch, RIOT_REQUEST_CONCURRENCY, async (matchId) => {
+        const matchResponse = await request(() => regionalClient.get(
+          `/lol/match/v5/matches/${encodeURIComponent(matchId)}`
+        ), `Partida ranqueada ${matchId}`);
+        return matchResponse.data;
+      });
+      for (const result of details) {
+        if (result?.error) {
+          if (['RATE_LIMITED', 'AUTH_FAILED'].includes(result.error.code)) throw result.error;
+          continue;
+        }
+        if (!result) continue;
+        if (Number(result.info?.queueId) !== RANKED_SOLO_QUEUE_ID) continue;
+        if (normalizePatch(result.info?.gameVersion) !== patch) continue;
+        matches.push(result);
+        if (matches.length >= COACHING_MATCH_COUNT) break;
+      }
+    }
+
+    coachingMatchCache.set(cacheKey, { matches, expiresAt: Date.now() + MATCH_INSIGHTS_TTL_MS });
+    return matches;
+  }
+
+  function selectMasterPlusEntries(tier, data) {
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    const limit = BENCHMARK_PER_TIER[tier] || 0;
+    return [...entries]
+      .filter((entry) => entry?.puuid || entry?.summonerId)
+      .sort((a, b) => Number(b.leaguePoints || 0) - Number(a.leaguePoints || 0))
+      .slice(0, limit)
+      .map((entry) => ({ tier, puuid: entry.puuid || null, summonerId: entry.summonerId || null }));
+  }
+
+  function benchmarkGroupKey(lane, championId = null) {
+    return championId === null ? lane : `${lane}:${Number(championId)}`;
+  }
+
+  async function collectMasterPlusBenchmark(patch) {
+    const tiers = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
+    const tierLists = await Promise.all(tiers.map(async (tier) => {
+      const path = tier === 'MASTER' ? 'masterleagues' : `${tier.toLowerCase()}leagues`;
+      const response = await request(() => platformClient.get(
+        `/lol/league/v4/${path}/by-queue/RANKED_SOLO_5x5`
+      ), `Ladder ${tier}`);
+      return selectMasterPlusEntries(tier, response.data);
+    }));
+
+    const entries = [...new Map(tierLists.flat().map((entry) => [entry.puuid || entry.summonerId, entry])).values()];
+    const candidates = await mapWithConcurrency(entries, RIOT_REQUEST_CONCURRENCY, async (entry) => {
+      if (entry.puuid) return { ...entry, puuid: String(entry.puuid) };
+      const response = await request(() => platformClient.get(
+        `/lol/summoner/v4/summoners/${encodeURIComponent(entry.summonerId)}`
+      ), `Cadastro de participante ${entry.tier}`);
+      return response.data?.puuid ? { ...entry, puuid: String(response.data.puuid) } : null;
+    });
+    const uniqueCandidates = [...new Map(candidates
+      .filter((candidate) => candidate && !candidate.error && candidate.puuid)
+      .map((candidate) => [candidate.puuid, candidate])).values()];
+    if (uniqueCandidates.length < 10) throw new Error('A Riot retornou poucos jogadores Mestre+ para montar a referência.');
+
+    const histories = await mapWithConcurrency(uniqueCandidates, RIOT_REQUEST_CONCURRENCY, async (candidate) => {
+      const response = await request(() => regionalClient.get(
+        `/lol/match/v5/matches/by-puuid/${encodeURIComponent(candidate.puuid)}/ids`,
+        { params: { queue: RANKED_SOLO_QUEUE_ID, start: 0, count: BENCHMARK_GAMES_PER_PLAYER } }
+      ), 'Histórico Mestre+ agregado');
+      return { candidate, matchIds: Array.isArray(response.data) ? response.data : [] };
+    });
+
+    const matchCandidates = new Map();
+    for (const result of histories) {
+      if (result?.error && ['RATE_LIMITED', 'AUTH_FAILED'].includes(result.error.code)) throw result.error;
+      if (!result || result.error) continue;
+      for (const matchId of result.matchIds) {
+        if (!matchCandidates.has(matchId)) matchCandidates.set(matchId, new Set());
+        matchCandidates.get(matchId).add(result.candidate.puuid);
+      }
+    }
+
+    const matchIds = [...matchCandidates.entries()]
+      .sort((a, b) => b[1].size - a[1].size)
+      .slice(0, BENCHMARK_MATCH_DETAIL_LIMIT)
+      .map(([matchId]) => matchId);
+    const matches = await mapWithConcurrency(matchIds, RIOT_REQUEST_CONCURRENCY, async (matchId) => {
+      const response = await request(() => regionalClient.get(
+        `/lol/match/v5/matches/${encodeURIComponent(matchId)}`
+      ), 'Partida Mestre+ agregada');
+      return { matchId, data: response.data };
+    });
+
+    // Identificadores e partidas ficam somente em memória durante a agregação.
+    // No Mongo persistimos os percentis/valores por jogador, sem PUUID ou matchId.
+    const accountGroups = new Map();
+    for (const result of matches) {
+      if (result?.error && ['RATE_LIMITED', 'AUTH_FAILED'].includes(result.error.code)) throw result.error;
+      if (!result || result.error) continue;
+      const info = result.data?.info;
+      if (Number(info?.queueId) !== RANKED_SOLO_QUEUE_ID || normalizePatch(info?.gameVersion) !== patch) continue;
+      const candidatePuuids = matchCandidates.get(result.matchId) || new Set();
+      for (const participant of Array.isArray(info.participants) ? info.participants : []) {
+        const puuid = String(participant?.puuid || '');
+        if (!candidatePuuids.has(puuid)) continue;
+        const lane = laneOf(participant);
+        if (!lane) continue;
+        const metrics = participantMetrics(result.data, participant, lane);
+        if (!metrics) continue;
+        const keys = [benchmarkGroupKey(lane), benchmarkGroupKey(lane, participant.championId)];
+        for (const key of keys) {
+          if (!accountGroups.has(key)) accountGroups.set(key, new Map());
+          const byAccount = accountGroups.get(key);
+          if (!byAccount.has(puuid)) byAccount.set(puuid, { games: 0, values: {} });
+          const row = byAccount.get(puuid);
+          row.games += 1;
+          for (const [metric, value] of Object.entries(metrics)) (row.values[metric] ||= []).push(value);
+        }
+      }
+    }
+
+    const groups = {};
+    for (const [key, byAccount] of accountGroups.entries()) {
+      const metrics = {};
+      let games = 0;
+      for (const player of byAccount.values()) {
+        games += player.games;
+        for (const [metric, values] of Object.entries(player.values)) {
+          (metrics[metric] ||= []).push(values.reduce((sum, value) => sum + value, 0) / values.length);
+        }
+      }
+      groups[key] = { games, players: byAccount.size, metrics };
+    }
+    if (Object.keys(groups).length === 0) throw new Error('Não encontrei partidas ranqueadas do patch atual na amostra Mestre+.');
+    return { patch, region: normalizedRegion, generatedAt: new Date().toISOString(), groups };
+  }
+
+  async function refreshCoachingBenchmark({ patch = null, force = false } = {}) {
+    const resolvedPatch = patch || await getCurrentPatch();
+    const key = `${normalizedRegion}:${resolvedPatch}`;
+    if (coachingBenchmarkRefreshes.has(key)) return coachingBenchmarkRefreshes.get(key);
+    const refresh = (async () => {
+      if (!force) {
+        const loadBenchmark = options.loadCoachingBenchmark || loadCoachingBenchmark;
+        const cached = coachingBenchmarkCache.get(key) || await loadBenchmark(resolvedPatch, normalizedRegion);
+        const ageMs = Date.now() - new Date(cached?.generatedAt || 0).getTime();
+        if (cached?.patch === resolvedPatch && ageMs < BENCHMARK_TTL_MS) {
+          coachingBenchmarkCache.set(key, cached);
+          return cached;
+        }
+      }
+      const benchmark = await collectMasterPlusBenchmark(resolvedPatch);
+      coachingBenchmarkCache.set(key, benchmark);
+      const saveBenchmark = options.saveCoachingBenchmark || saveCoachingBenchmark;
+      await saveBenchmark(benchmark, normalizedRegion);
+      console.log(`[COACHING] Referência Mestre+ atualizada para ${normalizedRegion.toUpperCase()} ${resolvedPatch}: ${Object.keys(benchmark.groups).length} grupos agregados.`);
+      return benchmark;
+    })().finally(() => coachingBenchmarkRefreshes.delete(key));
+    coachingBenchmarkRefreshes.set(key, refresh);
+    return refresh;
+  }
+
+  async function getCoachingBenchmark(patch) {
+    const key = `${normalizedRegion}:${patch}`;
+    let benchmark = coachingBenchmarkCache.get(key);
+    if (!benchmark) {
+      const loadBenchmark = options.loadCoachingBenchmark || loadCoachingBenchmark;
+      benchmark = await loadBenchmark(patch, normalizedRegion);
+      if (benchmark) coachingBenchmarkCache.set(key, benchmark);
+    }
+    const ageMs = Date.now() - new Date(benchmark?.generatedAt || 0).getTime();
+    if (!benchmark || benchmark.patch !== patch || ageMs >= BENCHMARK_TTL_MS) {
+      if (!coachingBenchmarkRefreshes.has(key)) {
+        void refreshCoachingBenchmark({ patch }).catch((error) => {
+          console.warn(`[COACHING] Falha ao atualizar a referência ${normalizedRegion.toUpperCase()} ${patch}: ${error.message}`);
+        });
+      }
+    }
+    return benchmark?.patch === patch ? benchmark : null;
+  }
+
+  async function getPlayerCoachingAnalysis(puuid) {
+    if (!puuid) return { status: 'no_registered_riot_account' };
+    const existing = coachingAnalysisInflight.get(puuid);
+    if (existing) return existing;
+    const analysis = (async () => {
+      try {
+        const patch = await getCurrentPatch();
+        const [matches, benchmark] = await Promise.all([
+          fetchRankedMatchesForCoaching(puuid, patch),
+          getCoachingBenchmark(patch)
+        ]);
+        if (!benchmark) return { status: 'benchmark_refreshing', patch, playerGames: matches.length };
+        return analyzePlayerCoaching({ matches, puuid, patch, benchmark });
+      } catch (error) {
+        return { status: 'riot_unavailable', retryable: true, message: error.message };
+      }
+    })().finally(() => coachingAnalysisInflight.delete(puuid));
+    coachingAnalysisInflight.set(puuid, analysis);
+    return analysis;
   }
 
   async function getSummonerByInput(playerInput) {
@@ -610,11 +877,16 @@ function createRiotService(apiKey, region = DEFAULT_REGION) {
   function invalidateCache(puuid) {
     rankProfileCache.delete(puuid);
     matchInsightsCache.delete(puuid);
+    for (const key of coachingMatchCache.keys()) {
+      if (key.startsWith(`${puuid}:`)) coachingMatchCache.delete(key);
+    }
   }
 
   return {
     getPlayerRankProfile,
     getMatchInsights,
+    getPlayerCoachingAnalysis,
+    refreshCoachingBenchmark,
     findCustomMatchByPuuids,
     convertRankToMmr,
     invalidateCache

@@ -1,4 +1,5 @@
 const ENTER_ROULETTE_BLOCK_MS = 3 * 60 * 1000; // pos-vitoria: segura o !entrar p/ sair a !roleta primeiro
+const { getPendingMvpGate } = require('../../domain/mvp/vote');
 
 function normalizeRouletteTier(originTier) {
   return originTier === 'S' ? 'S' : 'normal';
@@ -129,20 +130,29 @@ async function enterQueue({
     // Trava pos-vitoria por fila (3 min): mesma mode/format/tier com roleta pendente
     // segura o !entrar p/ nao misturar lobby antes do sorteio. ARAM nao trava Classic,
     // Tier S nao trava normal (e vice-versa). Apos a roleta (roletaHistory) libera.
+    let systemMeta = null;
     if (typeof loadSystemMeta === 'function') {
       try {
-        const systemMeta = await loadSystemMeta();
-        const pending = getPendingRouletteEntries(systemMeta, guildId, selectedMode, selectedFormat, selectedTier);
-        if (pending.length > 0) {
-          const letters = [...new Set(pending.map((p) => String(p.entry.letter || '?').toUpperCase()))];
-          const secondsRemaining = Math.max(
-            1,
-            Math.ceil(Math.min(...pending.map((p) => p.remainingMs)) / 1000)
-          );
-          return { status: 'roulette_pending', letters, secondsRemaining };
-        }
+        systemMeta = await loadSystemMeta();
       } catch {
         // sem meta => sem trava
+      }
+    }
+    if (systemMeta) {
+      const pending = getPendingRouletteEntries(systemMeta, guildId, selectedMode, selectedFormat, selectedTier);
+      if (pending.length > 0) {
+        const letters = [...new Set(pending.map((p) => String(p.entry.letter || '?').toUpperCase()))];
+        const secondsRemaining = Math.max(
+          1,
+          Math.ceil(Math.min(...pending.map((p) => p.remainingMs)) / 1000)
+        );
+        return { status: 'roulette_pending', letters, secondsRemaining };
+      }
+
+      // Trava do MVP: só entra quem votou em outro jogador da partida.
+      const mvpGate = getPendingMvpGate(systemMeta, author.id);
+      if (mvpGate) {
+        return { status: 'mvp_pending', ...mvpGate };
       }
     }
 

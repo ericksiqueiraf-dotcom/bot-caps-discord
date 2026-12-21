@@ -26,6 +26,21 @@ test('corrigirvitoria: aceita "forcar" em qualquer posição', () => {
   assert.equal(comSala.letter, 'B');
 });
 
+test('corrigirvitoria: aceita grafias tolerantes (equipe/time/sala/acentos)', () => {
+  assert.deepEqual(parseVictoryCorrectionArgs(['equipe', '2', 'sala', 'a', 'forçar']), {
+    ok: true, force: true, winnerTeam: '2', letter: 'A'
+  });
+  assert.deepEqual(parseVictoryCorrectionArgs(['time1', 'B']), {
+    ok: true, force: false, winnerTeam: '1', letter: 'B'
+  });
+  assert.deepEqual(parseVictoryCorrectionArgs(['equipe2', 'forcado']), {
+    ok: true, force: true, winnerTeam: '2', letter: ''
+  });
+  assert.equal(parseVictoryCorrectionArgs(['1', 'A', '1']).ok, false);
+  assert.equal(parseVictoryCorrectionArgs(['1', 'A', 'A']).ok, false);
+  assert.equal(parseVictoryCorrectionArgs(['abc']).ok, false);
+});
+
 test('corrigirvitoria: rejeita time inválido ou argumentos demais', () => {
   assert.equal(parseVictoryCorrectionArgs([]).ok, false);
   assert.equal(parseVictoryCorrectionArgs(['3']).ok, false);

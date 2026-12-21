@@ -113,6 +113,18 @@ async function handleEnterCommandFlow({
     return;
   }
 
+  if (result.status === 'mvp_pending') {
+    const secs = Number(result.secondsRemaining || 0);
+    const mm = Math.floor(secs / 60);
+    const ss = String(secs % 60).padStart(2, '0');
+    const when = secs >= 60 ? `${mm}m${ss}s` : `${secs}s`;
+    const channelHint = result.channelId ? `<#${result.channelId}>` : 'no canal de MVP';
+    await respond(
+      `🗳️ Você ainda não votou no **MVP da sala ${result.letter || 'A'}**. Vote ${channelHint} em outro jogador da partida (${when} restantes) para liberar o \`!entrar\`.`
+    );
+    return;
+  }
+
   if (result.status === 'duplicate_nickname') {
     await respond('Ja existe um jogador com esse nick na fila.');
     return;

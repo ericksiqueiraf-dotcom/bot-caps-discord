@@ -6,6 +6,8 @@ const {
 const { getStatsBucketKey } = require('../../domain/ranking/playerStats');
 
 const CORRECTION_SYSTEM_META_KEYS = ['missoes', 'duelos', 'sextaRank', 'weeklySummary'];
+const VICTORY_CORRECTION_WINDOW_MS = 5 * 60 * 1000;
+const VICTORY_CORRECTION_FORCE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function cloneJson(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -53,6 +55,7 @@ async function handleVictoryCommandFlow({
     deleteManagedChannelsForLobby,
     updateQueueDashboard,
     saveSystemMeta,
+    loadSystemMeta,
     postMatchHistoryLog,
     publishMatchStats,
     getSeasonDisplayLabel,
@@ -72,6 +75,14 @@ async function handleVictoryCommandFlow({
   }
   const winningTeam = teamArgs[0];
   const selectorArgs = args.filter((arg) => String(arg) !== winningTeam);
+  const correctionRequest = message._isVictoryCorrection || null;
+  const correctionInfo = correctionRequest ? {
+    fromTeam: String(correctionRequest.fromTeam || ''),
+    toTeam: String(winningTeam),
+    forced: Boolean(correctionRequest.forced),
+    byId: correctionRequest.byId || message.author?.id || null,
+    at: correctionRequest.at || new Date().toISOString()
+  } : null;
 
   // Verifica se o usuário tem permissão de staff (ManageMessages ou Administrator) ou cargo de capitão
   // _isAutoVote é true quando a vitória foi disparada automaticamente pelo sistema de votos
@@ -87,9 +98,17 @@ async function handleVictoryCommandFlow({
   }
 
   const currentMatchData = await loadCurrentMatch();
-  const matchEntry = selectorArgs.length > 0
-    ? findActiveMatchBySelector(currentMatchData, selectorArgs)
-    : getActiveMatchEntry(currentMatchData, message.member.voice?.channelId);
+  let matchEntry = null;
+  if (correctionRequest?.matchId) {
+    // Correção: usa exatamente a partida restaurada (não depende de seletor/letra).
+    const directEntry = currentMatchData.matches?.[correctionRequest.matchId];
+    if (directEntry?.match) matchEntry = [correctionRequest.matchId, directEntry];
+  }
+  if (!matchEntry) {
+    matchEntry = selectorArgs.length > 0
+      ? findActiveMatchBySelector(currentMatchData, selectorArgs)
+      : getActiveMatchEntry(currentMatchData, message.member.voice?.channelId);
+  }
   if (!matchEntry) {
     const systemMeta = await loadVictorySystemMeta();
     const recentVictory = getRecentVictoryForGuild(systemMeta, message.guild.id);
@@ -105,7 +124,12 @@ async function handleVictoryCommandFlow({
       return;
     }
 
-    await replyToMessage(message, 'Partida nao encontrada.');
+    await replyToMessage(
+      message,
+      correctionRequest
+        ? '❌ Não encontrei a partida restaurada para concluir a correção. Tente novamente sem iniciar outra partida.'
+        : 'Partida nao encontrada.'
+    );
     return;
   }
 
@@ -168,6 +192,12 @@ async function handleVictoryCommandFlow({
     };
   }
   const systemMeta = await loadVictorySystemMeta();
+  const priorCorrections = Array.isArray(correctionRequest?.history)
+    ? correctionRequest.history.filter(Boolean)
+    : [];
+  const recordedCorrection = correctionInfo
+    ? { ...correctionInfo, history: [...priorCorrections, correctionInfo] }
+    : null;
   const finishedEntry = {
     guildId: message.guild.id,
     matchId,
@@ -179,30 +209,39 @@ async function handleVictoryCommandFlow({
     finishedAt,
     playerResults,
     ...finishedTeams,
-    ...(message._isVictoryCorrection ? {
-      correctedFromTeam: String(message._isVictoryCorrection.fromTeam || ''),
-      correctionSnapshot: null
+    ...(recordedCorrection ? {
+      correctedFromTeam: String(recordedCorrection.fromTeam || ''),
+      correction: {
+        fromTeam: recordedCorrection.fromTeam,
+        toTeam: recordedCorrection.toTeam,
+        forced: recordedCorrection.forced,
+        byId: recordedCorrection.byId,
+        at: recordedCorrection.at
+      },
+      correctionHistory: recordedCorrection.history
     } : {})
   };
   const olderVictories = (Array.isArray(systemMeta.recentVictories) ? systemMeta.recentVictories : [])
     .filter(Boolean)
     .map(({ correctionSnapshot, ...summary }) => summary);
-  const recentVictories = [finishedEntry, ...olderVictories].slice(0, 5);
   const roletaHistory = (Array.isArray(systemMeta.roletaHistory) ? systemMeta.roletaHistory : [])
     .filter((h) => h && h.matchId !== matchId);
   const systemMetaAfterVictory = { ...systemMeta, roletaHistory };
-  if (!message._isVictoryCorrection) {
-    finishedEntry.correctionSnapshot = {
-      expiresAt: new Date(finishedAt).getTime() + 5 * 60 * 1000,
-      match: correctionMatch,
-      palpites: correctionPalpites,
-      playerIds: correctionPlayerIds,
-      beforePlayers: victoryResult.playerRecordsBefore || [],
-      afterPlayers: capturePlayerRecords(victoryResult.playerStats || await loadPlayerStats(), correctionPlayerIds),
-      beforeSystemMeta: correctionSnapshotBeforeMeta,
-      afterSystemMeta: captureCorrectionMeta(systemMetaAfterVictory)
-    };
-  }
+  const finishedAtMs = new Date(finishedAt).getTime();
+  // Snapshot sempre criado (inclusive após correção): permite forcar outra
+  // correção no mesmo resultado dentro da janela de força (24h por padrão).
+  finishedEntry.correctionSnapshot = {
+    expiresAt: finishedAtMs + VICTORY_CORRECTION_WINDOW_MS,
+    forceExpiresAt: finishedAtMs + VICTORY_CORRECTION_FORCE_WINDOW_MS,
+    match: correctionMatch,
+    palpites: correctionPalpites,
+    playerIds: correctionPlayerIds,
+    beforePlayers: victoryResult.playerRecordsBefore || [],
+    afterPlayers: capturePlayerRecords(victoryResult.playerStats || await loadPlayerStats(), correctionPlayerIds),
+    beforeSystemMeta: correctionSnapshotBeforeMeta,
+    afterSystemMeta: captureCorrectionMeta(systemMetaAfterVictory)
+  };
+  const recentVictories = [finishedEntry, ...olderVictories].slice(0, 5);
   await saveSystemMeta({
     ...systemMetaAfterVictory,
     recentVictory: finishedEntry,
@@ -286,7 +325,8 @@ async function handleVictoryCommandFlow({
     startedAt: match.createdAt,
     initialDifference: match.difference || 0,
     letter: match.letter || '?',
-    periodLabel: getSeasonDisplayLabel(await loadSeasonMeta())
+    periodLabel: getSeasonDisplayLabel(await loadSeasonMeta()),
+    ...(correctionInfo ? { correction: correctionInfo } : {})
   });
 
   // Estatisticas reais da partida (KDA/CS/ouro/dano/visao/Nota CAPS).
@@ -335,7 +375,8 @@ async function handleVictoryCommandFlow({
     winnerTeam: winningTeam,
     playerDeltas,
     teamOneAvgDelta: winningTeam === '1' ? teamOneAvgDelta : teamTwoAvgDelta,
-    teamTwoAvgDelta: winningTeam === '1' ? teamTwoAvgDelta : teamOneAvgDelta
+    teamTwoAvgDelta: winningTeam === '1' ? teamTwoAvgDelta : teamOneAvgDelta,
+    ...(correctionInfo ? { correction: correctionInfo } : {})
   };
 
   const freshStats = victoryResult.playerStats || await loadPlayerStats();
