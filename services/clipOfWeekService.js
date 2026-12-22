@@ -70,7 +70,7 @@ async function handleClipSubmission(message) {
 
 async function publishWeeklyClipRanking(client, now = new Date()) {
   const p = partsAt(now);
-  if (p.weekday !== 'Mon' || Number(p.hour) !== 20 || Number(p.minute) > 5) return { posted: false, reason: 'outside_window' };
+  if (p.weekday !== 'Mon' || Number(p.hour) < 20) return { posted: false, reason: 'outside_window' };
   const currentWeek = weekStartKey(now);
   const previous = new Date(`${currentWeek}T00:00:00-03:00`);
   previous.setDate(previous.getDate() - 1);
