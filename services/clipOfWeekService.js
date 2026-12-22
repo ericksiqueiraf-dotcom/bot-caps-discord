@@ -54,9 +54,9 @@ async function handleClipSubmission(message) {
   const after = new Date(`${weekKey}T00:00:00-03:00`);
   try {
     const recent = await fetchMessagesSince(message.channel, after.getTime(), message.id);
-    const prior = recent.find((item) => !item.author.bot && item.author.id === message.author.id && MEDAL_LINK.test(item.content || ''));
-    if (prior) {
-      await message.reply('⛔ Vale só **1 clip por jogador na semana**. Seu primeiro clip continua participando; este não entra na contagem.').catch(() => {});
+    const priorClips = recent.filter((item) => !item.author.bot && item.author.id === message.author.id && MEDAL_LINK.test(item.content || ''));
+    if (priorClips.length >= 5) {
+      await message.reply('⛔ Você já enviou o limite de **5 clips nesta semana**. Esses clips continuam participando; este não entra na contagem.').catch(() => {});
       return true;
     }
     await message.react(VOTE_EMOJI);
@@ -89,10 +89,15 @@ async function publishWeeklyClipRanking(client, now = new Date()) {
   const end = new Date(start);
   end.setDate(end.getDate() + 7);
   const messages = await fetchMessagesSince(target, start.getTime());
-  const seenAuthors = new Set();
+  const authorClipCounts = new Map();
   const clips = messages.filter((message) => !message.author.bot && new Date(message.createdTimestamp) < end && MEDAL_LINK.test(message.content || ''))
     .sort((a, b) => a.createdTimestamp - b.createdTimestamp)
-    .filter((message) => { if (seenAuthors.has(message.author.id)) return false; seenAuthors.add(message.author.id); return true; })
+    .filter((message) => {
+      const count = authorClipCounts.get(message.author.id) || 0;
+      if (count >= 5) return false;
+      authorClipCounts.set(message.author.id, count + 1);
+      return true;
+    })
     .map((message) => {
       const fire = message.reactions?.cache?.find((item) => item.emoji?.name === VOTE_EMOJI);
       return { message, votes: Math.max(0, voteCount(message) - (fire?.me ? 1 : 0)) };
