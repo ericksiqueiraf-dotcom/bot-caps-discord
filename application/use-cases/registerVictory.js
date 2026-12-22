@@ -5,6 +5,7 @@ async function registerVictory({
   winningTeam,
   deps
 }) {
+  const { recordWeeklyPrediction } = require('../../services/palpitesRankingService');
   const {
     QUEUE_MODES,
     withQueueOperationLock,
@@ -176,12 +177,12 @@ async function registerVictory({
       // The stake was already debited when placed. Credit stake + 10 on a win
       // (net +10); reconcile legacy non-10 stakes to exactly -10 on a loss.
       const balanceAdjustment = acertou ? stake + 10 : stake - 10;
-      if (balanceAdjustment !== 0) {
-        upsertPlayerStats(statsData, bPlayer, {
-          modes: { ...normalizePlayerModes(bStored), [bKey]: { ...bModes, internalRating: Number(bModes.internalRating || 0) + balanceAdjustment } }
-        });
-      }
-      const result = { discordId: id, acertou, variacao: acertou ? 10 : -10 };
+      const result = { discordId: id, acertou, variacao: acertou ? 10 : -10, pontosApostados: stake };
+      const palpitesSemana = recordWeeklyPrediction(bStored.palpitesSemana, result);
+      upsertPlayerStats(statsData, bPlayer, {
+        modes: { ...normalizePlayerModes(bStored), [bKey]: { ...bModes, internalRating: Number(bModes.internalRating || 0) + balanceAdjustment } },
+        palpitesSemana
+      });
       palpiteResultados.push(result);
       if (acertou) payouts.push({ ...result, valor: 10 });
     }

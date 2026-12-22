@@ -531,6 +531,16 @@
         </div>
       </section>
 
+      <section id="palpiteiros" class="section section-dark">
+        <div class="wrap">
+          <div class="section-head"><div class="section-eyebrow"><span>03</span> Palpiteiros</div><h2 class="section-title">Ranking semanal de palpites</h2><p class="section-copy">Semana de <%= palpitesSemanaLabel %>; renova toda segunda-feira. Desempate: maior total apostado.</p></div>
+          <% if (!palpitesRanking.length) { %><p class="empty-state">Ainda não há palpites encerrados nesta semana. O ranking aparece quando uma partida com apostas é finalizada.</p><% } else { %>
+            <ol class="palpite-ranking-list"><% palpitesRanking.forEach((player) => { %><li><strong><%= player.position %>º</strong> <span><%= player.nickname %></span><small>Total <%= player.totalApostado %> PDL usados · +<%= player.pontosGanhos %> PDL · -<%= player.pontosPerdidos %> pontos Custom · líquido <%= player.pontosLiquidos > 0 ? '+' : '' %><%= player.pontosLiquidos %> · <%= player.acertos %>/<%= player.palpites %> (<%= player.aproveitamento %>%)</small></li><% }) %></ol>
+          <% } %>
+          <p class="palpite-ranking-comando">No Discord: <code>!toppalpites</code></p>
+        </div>
+      </section>
+
       <section id="rivalidades" class="section section-dark">
         <div class="wrap">
           <div class="section-head">

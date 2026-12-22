@@ -779,16 +779,18 @@ async function getSiteViewModel(options = {}) {
   const dueloTop = buildDueloTop(systemMeta, statsData, seasonMeta);
   const convitesTop = buildConvitesTop(systemMeta, statsData);
   const temporada = buildTemporadaTop3(statsData, systemMeta, seasonMeta);
+  const { buildWeeklyPredictionRanking, getWeekLabel } = require('../services/palpitesRankingService');
+  const palpitesRanking = buildWeeklyPredictionRanking(statsData, new Date(), 10).map((player) => ({ ...player, initials: getInitials(player.nickname), hue: getAvatarHue(player.discordId), avatarUrl: null }));
 
   // Avatares do Discord (cache em memória; cai nas iniciais coloridas sem token).
   const avatarIds = [
-    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal]
+    ...[live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal, palpitesRanking]
       .flat(2)
       .map((entry) => entry?.discordId),
     ...playersAvatarCandidates(statsData, currentMatchData)
   ];
   const avatarMap = await getAvatarMap(avatarIds);
-  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal].flat(2), avatarMap);
+  attachAvatars([live?.teamOne, live?.teamTwo, live?.palpites?.apostadores, ranking.podium, ranking.rest, ranking.qualificacao, ranking.previousSeason?.podium, recentMatches.flatMap((m) => [m.teamOne, m.teamTwo].flat()), latestMvpPlayers, highlights, supporters, boosters, dueloTop, convitesTop, temporada.classic, temporada.duelo, temporada.infernal, palpitesRanking].flat(2), avatarMap);
 
   const totalOnline = lobbies.reduce((sum, lobby) => sum + lobby.occupied, 0);
 
@@ -880,6 +882,8 @@ async function getSiteViewModel(options = {}) {
     convitesTop,
     convitesMesLabel: monthLabelPT(),
     temporada,
+    palpitesRanking,
+    palpitesSemanaLabel: getWeekLabel(),
     session,
     oauthConfigured: Boolean(options.oauthConfigured),
     clube: {
