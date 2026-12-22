@@ -25,6 +25,7 @@ const { createRiotTournamentService } = require('./services/riotTournamentServic
 const { startSextaScheduler, startLclScheduler, startTorneioScheduler } = require('./services/eventoService');
 const { startSocialScheduler } = require('./services/socialService');
 const { startBackupScheduler } = require('./services/backupService');
+const { handleClipSubmission, startClipOfWeekScheduler } = require('./services/clipOfWeekService');
 const { handleTempVoiceStateUpdate, scheduleExistingEmptyTempRooms } = require('./services/tempVoiceService');
 const {
   createBalancedTeams,
@@ -502,6 +503,7 @@ client.once('ready', async () => {
   startSocialScheduler();
   startVoiceTimeScheduler();
   startBackupScheduler();
+  startClipOfWeekScheduler(client);
   if (riotTournamentService.enabled) {
     setInterval(() => riotTournamentService.processCallbacks(client).catch((error) => {
       console.error('[RIOT TOURNAMENT] Erro ao processar callback pendente:', error.message);
@@ -1010,6 +1012,8 @@ client.on('messageCreate', async (message) => {
   if (!isGuildAllowed(message.guild.id)) {
     return;
   }
+
+  await handleClipSubmission(message);
 
   // Canais de outras features (ex.: categoria 🔥・LCL) sao operados por outro bot.
   const ignoredCategoryIds = config.ignoredCategoryIds || [];
